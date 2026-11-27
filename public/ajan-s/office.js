@@ -16,20 +16,35 @@
     derivatives: { unit: "Türev", shirt: "#3c5348", talk: "left", line: "Harita hazır" }
   };
 
+  function workerSvg(shirt) {
+    return (
+      '<svg viewBox="0 0 120 148" aria-hidden="true">' +
+        '<rect x="18" y="112" width="84" height="22" rx="4" fill="#e4c79a"/>' +
+        '<rect x="18" y="128" width="84" height="6" rx="2" fill="#c4a06a"/>' +
+        '<rect x="36" y="96" width="48" height="30" rx="4" fill="#f7fbff" stroke="#d5e3f0"/>' +
+        '<rect x="42" y="102" width="28" height="3" rx="1" fill="#d7e4f2"/>' +
+        '<rect x="42" y="108" width="18" height="3" rx="1" fill="#e7eef6"/>' +
+        '<path d="M30 86h60l10 28H20z" fill="' + shirt + '"/>' +
+        '<path d="M44 84h32l-6 16H50z" fill="#fff"/>' +
+        '<path d="M60 90l4 8-4 16-4-16z" fill="#c9842a"/>' +
+        '<path d="M30 92c-14 8-16 20-8 28" fill="none" stroke="' + shirt + '" stroke-width="7" stroke-linecap="round"/>' +
+        '<path d="M90 92c14 8 16 20 8 28" fill="none" stroke="' + shirt + '" stroke-width="7" stroke-linecap="round"/>' +
+        '<rect x="52" y="70" width="16" height="16" rx="5" fill="#f0c9ae"/>' +
+        '<circle cx="60" cy="52" r="18" fill="#f0c9ae"/>' +
+        '<path d="M44 50c1-18 32-18 33 0-2-12-8-16-16.5-16S46 38 44 50z" fill="#2a2118"/>' +
+        '<circle cx="53" cy="54" r="1.4" fill="#3d2912"/>' +
+        '<circle cx="67" cy="54" r="1.4" fill="#3d2912"/>' +
+      "</svg>"
+    );
+  }
+
   function personMarkup(agent) {
     var look = units[agent.id] || { unit: "Birim", shirt: "#3d4d68", talk: "right", line: agent.statusLabel };
     return (
-      '<span class="person talk-' + look.talk + '" aria-hidden="true">' +
+      '<span class="person talk-' + look.talk + '">' +
         '<span class="bubble">' + escapeHtml(look.line) + "</span>" +
-        '<svg viewBox="0 0 80 96">' +
-          '<ellipse cx="40" cy="18" rx="13" ry="8" fill="#2a2118"/>' +
-          '<circle cx="40" cy="24" r="11" fill="#f0c9ae"/>' +
-          '<path d="M27 42h26l4 8-17 8-17-8z" fill="#fff"/>' +
-          '<path d="M20 50l20 10 20-10 6 40H14z" fill="' + look.shirt + '"/>' +
-          '<path d="M40 50l4 8-4 22-4-22z" fill="#c9842a"/>' +
-          '<path d="M20 54c-8 6-10 16-6 22" fill="none" stroke="' + look.shirt + '" stroke-width="6" stroke-linecap="round"/>' +
-          '<path d="M60 54c8 6 10 16 6 22" fill="none" stroke="' + look.shirt + '" stroke-width="6" stroke-linecap="round"/>' +
-        "</svg></span>"
+        workerSvg(look.shirt) +
+      "</span>"
     );
   }
 
@@ -58,11 +73,13 @@
     var agent = agents.find(function (item) { return item.id === shownId(); });
     if (!agent) return;
     var locked = activeId === agent.id && !previewId;
+    var look = units[agent.id] || { shirt: "#3d4d68" };
     dossier.innerHTML =
-      '<p class="kicker">' + escapeHtml(agent.role) + (locked ? " · sabit" : "") + "</p>" +
+      '<div class="who">' + workerSvg(look.shirt) +
+      '<div><p class="kicker">' + escapeHtml(agent.role) + (locked ? " · sabit" : "") + "</p>" +
       "<h2>" + escapeHtml(agent.name) + "</h2>" +
       '<p class="when">Son kayıt ' + escapeHtml(agent.updated) + "</p>" +
-      '<span class="chip st-' + escapeHtml(agent.status) + '"><i></i>' + escapeHtml(agent.statusLabel) + "</span>" +
+      '<span class="chip st-' + escapeHtml(agent.status) + '"><i></i>' + escapeHtml(agent.statusLabel) + "</span></div></div>" +
       '<p class="summary">' + escapeHtml(agent.summary) + "</p>" +
       '<ul class="points">' +
       agent.points.map(function (point) { return "<li>" + escapeHtml(point) + "</li>"; }).join("") +
@@ -78,7 +95,7 @@
         '<button class="room' + shown + '" type="button" data-id="' + escapeHtml(agent.id) + '" aria-pressed="' + pressed + '" aria-label="' + escapeHtml(look.unit + " birimi, " + agent.name) + '">' +
           '<span class="unit">' + escapeHtml(look.unit) + "</span>" +
           personMarkup(agent) +
-          '<span class="desk" aria-hidden="true"></span>' +
+          '<span class="plant" aria-hidden="true"></span>' +
           '<span class="badge"><span class="name">' + escapeHtml(agent.name) + "</span>" +
           '<span class="chip st-' + escapeHtml(agent.status) + '"><i></i>' + escapeHtml(agent.statusLabel) + "</span></span>" +
           '<span class="lamp" aria-hidden="true"></span></button>'

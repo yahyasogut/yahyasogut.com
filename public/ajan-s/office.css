@@ -211,12 +211,12 @@ h1 {
 
 .unit {
   justify-self: stretch;
-  padding: 0.15rem 0.4rem;
+  padding: 0.2rem 0.45rem;
   border-radius: 999px;
-  background: rgba(255, 253, 248, 0.82);
-  color: var(--ink-soft);
+  background: #fffdf8;
+  color: var(--ink);
   font-family: var(--display);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 640;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -224,56 +224,44 @@ h1 {
 
 .person {
   position: relative;
-  width: 74px;
-  height: 92px;
-  margin-top: 0.2rem;
+  width: 112px;
+  height: 138px;
 }
 
-.person svg { display: block; width: 74px; height: 92px; }
+.person svg { display: block; width: 112px; height: 138px; }
 
 .bubble {
   position: absolute;
-  top: -2px;
+  top: 8px;
   z-index: 2;
-  max-width: 9.5rem;
-  padding: 0.18rem 0.45rem;
+  max-width: 8.5rem;
+  padding: 0.2rem 0.45rem;
   border-radius: 999px;
-  background: #fff;
+  background: #fffdf8;
   color: var(--ink);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.25;
   box-shadow: 0 6px 14px rgba(70, 40, 20, 0.12);
   opacity: 0;
 }
 
-.talk-right .bubble { right: -8px; }
-.talk-left .bubble { left: -8px; }
+.talk-right .bubble { right: -18px; }
+.talk-left .bubble { left: -18px; }
 
-.talk-right { animation: lean-right 7s ease-in-out infinite; }
-.talk-left { animation: lean-left 7s ease-in-out infinite; }
-.talk-right .bubble, .talk-left .bubble { animation: say 7s ease-in-out infinite; }
+.talk-right { animation: lean-right 18s ease-in-out infinite; }
+.talk-left { animation: lean-left 18s ease-in-out infinite; }
+.talk-right .bubble, .talk-left .bubble { animation: say 18s ease-in-out infinite; }
 
 .room:nth-child(3) .person,
 .room:nth-child(4) .person,
 .room:nth-child(3) .bubble,
-.room:nth-child(4) .bubble { animation-delay: 2.3s; }
+.room:nth-child(4) .bubble { animation-delay: -12s; }
 
 .room:nth-child(5) .person,
 .room:nth-child(6) .person,
 .room:nth-child(5) .bubble,
-.room:nth-child(6) .bubble { animation-delay: 4.6s; }
-
-.desk {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 46px;
-  height: 16px;
-  border-radius: 5px;
-  background: linear-gradient(#e7d3b4, #c9aa7e);
-  box-shadow: 0 6px 0 #b89268;
-}
+.room:nth-child(6) .bubble { animation-delay: -6s; }
 
 .badge {
   display: flex;
@@ -282,6 +270,8 @@ h1 {
   gap: 0.2rem;
   min-width: 0;
 }
+
+.badge .chip { margin-top: 0; }
 
 .name {
   display: block;
@@ -331,11 +321,32 @@ h1 {
 .plant {
   position: absolute;
   left: 10px;
-  bottom: 8px;
-  width: 22px;
+  bottom: 42px;
+  width: 16px;
   height: 22px;
-  opacity: 0.9;
+  border-radius: 8px 8px 3px 3px;
+  background: #3e8f5b;
+  box-shadow: -6px 4px 0 #2f6b45, 6px 3px 0 #4ea36c;
 }
+
+.plant::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  bottom: -6px;
+  width: 6px;
+  height: 8px;
+  background: #c4a06a;
+}
+
+.who {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  margin-bottom: 0.85rem;
+}
+
+.who svg { width: 72px; height: 88px; flex: none; }
 
 .dossier {
   position: sticky;
@@ -421,16 +432,16 @@ h1 {
 }
 
 @keyframes lean-right {
-  0%, 38%, 100% { transform: translateX(0); }
-  52%, 78% { transform: translateX(12px); }
+  0%, 14%, 100% { transform: none; }
+  4%, 10% { transform: translateX(8px); }
 }
 
 @keyframes lean-left {
-  0%, 38%, 100% { transform: translateX(0); }
-  52%, 78% { transform: translateX(-12px); }
+  0%, 14%, 100% { transform: none; }
+  4%, 10% { transform: translateX(-8px); }
 }
 
 @keyframes say {
-  0%, 36%, 86%, 100% { opacity: 0; }
-  48%, 76% { opacity: 1; }
+  0%, 3%, 12%, 100% { opacity: 0; }
+  5%, 10% { opacity: 1; }
 }
