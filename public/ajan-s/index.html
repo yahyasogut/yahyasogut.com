@@ -4,76 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ajan ofisi — Yahya Söğüt</title>
-  <meta name="description" content="Grok botları kuş bakışı cam ofiste, beyaz yakalı çalışanlar olarak. Birinin üstüne gelince sağda başlık ve son kayıt açılır.">
+  <meta name="description" content="Grok botları cam duvarlı bir ofis katında, beyaz yakalı çalışanlar olarak. Bir çalışana tıklayınca son işi ve kaydı açılır.">
+  <link rel="canonical" href="https://yahyasogut.com/ajan-s/">
   <link rel="icon" href="/favicon.png" type="image/png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,520;12..96,640&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="office.css">
 </head>
 <body>
-  <a class="skip" href="#durum">Son duruma geç</a>
-  <main class="wrap">
-    <header class="top">
-      <div>
-        <p class="eyebrow">yahyasogut.com / ajan-s</p>
-        <h1>Ajan ofisi</h1>
-        <p class="lede">Kuş bakışı cam ofis. Her birim bir beyaz yaka. Üstüne gelince sağda başlık, son iş ve kayıt açılır.</p>
-      </div>
-      <a class="home" href="https://yahyasogut.com/tr/">Siteye dön</a>
-    </header>
+<div class="sayfa">
+  <div class="ust"><span>yahyasogut.com / ajan-s</span><a href="https://yahyasogut.com/tr/">Siteye dön</a></div>
 
-    <section class="metrics" aria-label="Ofis özeti">
-      <div class="metric"><b>6</b><span>masa</span></div>
-      <div class="metric"><b>3</b><span>işi kapanmış masa</span></div>
-      <div class="metric"><b>1</b><span>bekleyen karar</span></div>
-      <div class="metric"><b>0</b><span>gönderilen emir</span></div>
-    </section>
-
-    <div class="layout">
-      <section class="tray" aria-label="Cam ofis">
-        <svg class="paths" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M50 50 H150 H250 M50 50 V150 H150 V50 M150 150 H250 V50"></path>
-        </svg>
-        <div class="floor" id="floor"></div>
-      </section>
-      <aside class="dossier" id="durum" aria-live="polite">
-        <p class="kicker">Ofis</p>
-        <h2>Masalar yükleniyor</h2>
-        <p class="summary">Son durum burada açılır.</p>
-      </aside>
+  <header class="bas">
+    <div>
+      <h1>Kapı kapalı, emir çıkmadı.</h1>
+      <p id="ozet"></p>
     </div>
+    <button type="button" class="oynat" id="oynat" aria-pressed="true">Durdur</button>
+  </header>
 
-    <section class="list-fallback" id="fallback">
-      <h2>Masalar</h2>
-      <article>
-        <h3>Piyasa Tarayıcı</h3>
-        <p>27 Kasım 2026, 22:27. Tarama bitti. 24 aday sinyal masasına hazır.</p>
-      </article>
-      <article>
-        <h3>Sinyal Masası</h3>
-        <p>27 Kasım 2026, 22:21. BTC ve ETH için karar BEKLE.</p>
-      </article>
-      <article>
-        <h3>Risk Koruma</h3>
-        <p>Kurallar ayakta. Canlı emir gönderilmedi.</p>
-      </article>
-      <article>
-        <h3>Haber Masası</h3>
-        <p>28 Kasım 2026, yaklaşık 01:00. Hesaplar doğrulandı, tempo 15 dakika.</p>
-      </article>
-      <article>
-        <h3>Strateji Laboratuvarı</h3>
-        <p>Çoklu Strateji v7 testi bitti. 4 saat, 1 saatten daha tutarlı kaldı.</p>
-      </article>
-      <article>
-        <h3>Türev Masası</h3>
-        <p>Fonlama, oran ve likidasyon haritası okundu.</p>
-      </article>
-    </section>
+  <div class="govde">
+    <div class="sahne">
+      <canvas id="kat" width="900" height="600" role="img" aria-label="Cam duvarlı ofis katının hareketli izometrik görünümü. Altı çalışan masalar arasında yürüyor ve çalışıyor. Aynı bilgiler aşağıdaki masa listesinde yazılı."></canvas>
+      <p class="sahne-not">Bir çalışana tıklayın. Sahnedeki grafikler ve hareketler temsilidir; gerçek veri sağdaki dosyada ve alttaki listede.</p>
+    </div>
+    <aside class="dosya" id="dosya" aria-live="polite"></aside>
+  </div>
 
-    <p class="stamp" id="stamp">Son kayıt 28 Kasım 2026, 01:40 TSİ. Kaynak: Grok bot dosyalarındaki son çıktı. Yatırım tavsiyesi değildir. Emir gönderilmedi.</p>
-  </main>
-  <script src="office.js"></script>
+  <div class="masalar" id="masalar"></div>
+  <p class="alt" id="dipnot"></p>
+</div>
+
+<script src="office.js"></script>
 </body>
 </html>
