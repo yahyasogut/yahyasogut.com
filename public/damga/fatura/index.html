@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wdth,wght@100..125,400..800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="app.css?v=31">
+<link rel="stylesheet" href="app.css?v=32">
 </head>
 <body>
 <section id="scr-setup" class="screen" hidden>
@@ -57,15 +57,24 @@
 </section>
 <section id="scr-loading" class="screen"><div class="center"><div><div class="mk" style="width:40px;margin:0 auto 12px"></div><div id="loadmsg">Yükleniyor…</div></div></div></section>
 <section id="scr-app" class="screen" hidden>
-  <header class="bar"><div class="bar-in">
-    <div class="logo"><div class="wm" role="img" aria-label="Antka Kalibrasyon"></div><span class="appname">Damga Takip</span></div>
-    <nav class="tabs" id="tabs" aria-label="Bölümler"></nav>
-    <div class="who" id="who"></div>
-  </div></header>
-  <main id="main"></main>
-  <footer class="sitefoot"><div class="sitefoot-in"><div class="wm" role="img" aria-label="Antka Kalibrasyon"></div>
-    <div><b>ANTKA KALİBRASYON</b><br>Muratpaşa Mah. 567 Sk. Barış Apt. 58/A Muratpaşa / ANTALYA</div>
-    <div>Tel: <a href="tel:+902422440967">0 242 244 0 967</a> · Gsm: <a href="tel:+905538440967">0 553 844 0 967</a><br>E-posta: <a href="mailto:info@antka.com.tr">info@antka.com.tr</a></div></div></footer>
+  <div class="shell" id="shell">
+    <aside class="side" id="side" aria-label="Ana menü">
+      <div class="side-top"><a class="logo side-logo" href="./" aria-label="Ana sayfa"><img src="antka-logo-dark.png" alt="Antka Kalibrasyon"></a><span class="side-app">Damga Takip</span>
+        <button class="side-ic side-x" type="button" data-act="sideclose" aria-label="Menüyü kapat">✕</button></div>
+      <div class="side-pick" id="sidepick"></div>
+      <nav class="snav" id="tabs" aria-label="Bölümler"></nav>
+      <div class="side-user" id="who"></div>
+    </aside>
+    <div class="side-bg" data-act="sideclose" aria-hidden="true"></div>
+    <div class="shell-main">
+      <header class="topbar"><button class="side-ic hamb" type="button" data-act="sidetoggle" aria-label="Menüyü aç" aria-controls="side">☰</button>
+        <div class="tb-title" id="tbtitle"></div><a class="logo tb-logo" href="./" aria-label="Ana sayfa"><div class="wm"></div></a><div class="tb-right" id="tbright"></div></header>
+      <main id="main"></main>
+      <footer class="sitefoot"><div class="sitefoot-in"><div class="wm" role="img" aria-label="Antka Kalibrasyon"></div>
+        <div><b>ANTKA KALİBRASYON</b><br>Muratpaşa Mah. 567 Sk. Barış Apt. 58/A Muratpaşa / ANTALYA</div>
+        <div>Tel: <a href="tel:+902422440967">0 242 244 0 967</a> · Gsm: <a href="tel:+905538440967">0 553 844 0 967</a><br>E-posta: <a href="mailto:info@antka.com.tr">info@antka.com.tr</a></div></div></footer>
+    </div>
+  </div>
 </section>
 <div class="toast" id="toast" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -74,6 +83,6 @@
 <script src="mah.js?v=30"></script>
 <script src="tr-yer.js?v=30"></script>
 <script src="antalya-sinir.js?v=30"></script>
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>

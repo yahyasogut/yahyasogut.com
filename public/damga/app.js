@@ -1,4 +1,4 @@
-/* Antka Damga Takip · yahyasogut.com/damga · v31 */
+/* Antka Damga Takip · yahyasogut.com/damga · v32 */
 (function(){
 "use strict";
 const CFG = window.DAMGA_CONFIG || {};
@@ -261,15 +261,12 @@ function render(){
   const tabs = st.isAdmin && st.role === "admin"
     ? [["ozet","Yönetici Özeti"],["planla","Rota Planla"],["harita","Harita"],["planlar","Planlar & Ekip"],["musteriler","Müşteriler & Cihazlar"],["raporlar","Raporlar"],["veri","Veri & Ayarlar"]]
     : [["saha","Bugünkü Rotam"],["harita","Harita"],["cihazlar","Cihaz Bul"]];
+  if (st.isAdmin && st.role === "admin") tabs.splice(5, 0, ["fatura","Fatura & Ödeme"]);
   if (st.view === "cihazlar" && tabs.some(t => t[0] === "musteriler")) st.view = "musteriler";
   if (st.view !== "cihaz" && !(st.view === "fatura" && st.isAdmin) && !tabs.some(t => t[0] === st.view)) st.view = tabs[0][0];
   syncPath();
-  const cur = st.view === "cihaz" ? (tabs.some(t => t[0] === "musteriler") ? "musteriler" : "cihazlar") : st.view === "fatura" ? "ozet" : st.view;
-  $("#tabs").innerHTML = tabs.map(t => `<a class="tab" href="${BASE_PATH}${SLUG[t[0]]}/" data-act="view" data-v="${t[0]}" aria-current="${cur===t[0]}">${t[1]}</a>`).join("");
-  const nm = st.profile?.ad || st.profile?.email || "";
-  $("#who").innerHTML = `${periodPicker()}${groupPicker()}${st.isAdmin ? `<button class="btn sm" data-act="role" title="Görünümü değiştir">${st.role==="admin"?"Saha Görünümü":"Yönetici Görünümü"}</button>` : ""}
-    <span class="pill ${st.isAdmin && st.role==="admin"?"admin":""}" title="${esc(st.profile?.email||"")}">${esc(nm.split(" ")[0] || "Hesap")} · ${st.isAdmin ? (st.role==="admin" ? "Yönetici" : "Saha Önizleme") : "Saha"}</span>
-    <button class="btn sm" data-act="logout">Çıkış</button>`;
+  const cur = st.view === "cihaz" ? (tabs.some(t => t[0] === "musteriler") ? "musteriler" : "cihazlar") : st.view;
+  renderShell(tabs, cur);
   const v = { ozet: viewSummary, planla: viewPlanner, planlar: viewPlans, saha: viewField, cihazlar: viewDevices, cihaz: viewDevice, veri: viewData, raporlar: viewReports, musteriler: viewCustomers, fatura: viewFatura, harita: viewMap }[st.view];
   if (!DEVS_P.length && !["veri","musteriler"].includes(st.view)){
     $("#main").innerHTML = st.isAdmin ? viewEmptyPeriod()
@@ -3721,6 +3718,52 @@ document.addEventListener("click", async e => { const b = e.target.closest('[dat
   L.forEach((x, i) => { if (x.link){ const ref = "G" + (i + 2); ws[ref] = { t: "s", v: "Aç", l: { Target: x.link } }; } });
   ws["!cols"] = [{ wch: 7 }, { wch: 20 }, { wch: 34 }, { wch: 14 }, { wch: 18 }, { wch: 90 }, { wch: 10 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Düzeltmeler"); XLSX.writeFile(wb, `duzeltme-listesi-${YEAR}-${todayISO()}.xlsx`); });
+/* ---------------- uygulama kabuğu: sol menü (masaüstü sabit, mobilde açılır çekmece), üst çubuk ---------------- */
+const SI = p => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const NAV_IC = {
+  ozet: SI('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
+  planla: SI('<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/>'),
+  harita: SI('<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/>'),
+  planlar: SI('<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A5 5 0 0 1 21 19"/>'),
+  musteriler: SI('<path d="M12 3v3M5 9h14"/><path d="M7 9l-3 6a3 3 0 0 0 6 0L7 9ZM17 9l-3 6a3 3 0 0 0 6 0l-3-6Z"/><path d="M9 21h6M12 6v15"/>'),
+  fatura: SI('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/>'),
+  raporlar: SI('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+  veri: SI('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>'),
+  saha: SI('<path d="M9 4h6v3H9z"/><path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/><path d="m9 14 2 2 4-4"/>'),
+  cihazlar: SI('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+  swap: SI('<path d="M7 7h13l-3-3M17 17H4l3 3"/>'), out: SI('<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5M15 12H4"/>'),
+  fold: SI('<path d="M15 6l-6 6 6 6"/>')
+};
+const NAV_GRP = { ozet: "", planla: "Saha operasyonu", harita: "Saha operasyonu", planlar: "Saha operasyonu", musteriler: "Kayıtlar", fatura: "Kayıtlar", raporlar: "Analiz", veri: "Sistem", saha: "", cihazlar: "" };
+const NAV_SUB = { ozet: "Genel durum ve sonuçlar", planla: "Durak seç, optimize et", harita: "Durum ve konum haritası", planlar: "Gönderilen rotalar, ekip", musteriler: "Kayıtlar, etiketler, onaylar", fatura: "Fatura ve ödeme notları", raporlar: "Listeler ve CSV", veri: "Dönem, içe aktarma, ayarlar", saha: "Duraklarım ve işlemler", cihazlar: "Seri no, QR ile ara" };
+function navBadge(v){
+  if (v === "musteriler"){ const n = (typeof reqPending === "function" ? reqPending().length : 0); return n ? `<span class="nb" title="Onay bekleyen">${n}</span>` : ""; }
+  if (v === "saha"){ const p = st.plans?.find(x => x.id === st.fieldPlan) || (typeof myPlans === "function" ? myPlans().find(x => x.date === todayISO()) : null); if (!p) return "";
+    const left = p.stops.filter(s => !st.results[p.id + "__" + s.k]).length; return left ? `<span class="nb" title="Kalan durak">${left}</span>` : ""; }
+  return ""; }
+function renderShell(tabs, cur){
+  let lastG = null;
+  $("#tabs").innerHTML = tabs.map(([v, lab]) => { const g = NAV_GRP[v] ?? ""; const head = g && g !== lastG ? `<div class="sgrp">${esc(g)}</div>` : ""; lastG = g;
+    return `${head}<a class="sitem" href="${BASE_PATH}${SLUG[v]}/" data-act="view" data-v="${v}" aria-current="${cur === v ? "page" : "false"}" title="${esc(lab)}">${NAV_IC[v] || ""}<span class="sl"><b>${esc(lab)}</b><small>${esc(NAV_SUB[v] || "")}</small></span>${navBadge(v)}</a>`; }).join("");
+  const nm = st.profile?.ad || st.profile?.email || "Hesap", role = st.isAdmin ? (st.role === "admin" ? "Yönetici" : "Saha önizleme") : "Saha ekibi", ini = (nm.trim()[0] || "A").toLocaleUpperCase("tr-TR");
+  $("#sidepick").innerHTML = `${periodPicker()}${st.isAdmin && st.role === "admin" ? groupPicker() : ""}`;
+  $("#who").innerHTML = `${st.isAdmin ? `<button class="side-act" data-act="role" title="Görünümü değiştir">${NAV_IC.swap}<span>${st.role === "admin" ? "Saha görünümüne geç" : "Yönetici görünümüne geç"}</span></button>` : ""}
+    <div class="side-me"><span class="av">${esc(ini)}</span><span class="sl"><b title="${esc(st.profile?.email || "")}">${esc(nm)}</b><small>${esc(role)}</small></span><button class="side-ic" data-act="logout" title="Çıkış" aria-label="Çıkış">${NAV_IC.out}</button></div>
+    <button class="side-act side-fold" data-act="sidefold" title="Menüyü daralt / genişlet">${NAV_IC.fold}<span>Menüyü daralt</span></button>`;
+  const curLab = (tabs.find(t => t[0] === cur) || [])[1] || (st.view === "cihaz" ? "Cihaz kartı" : "");
+  $("#tbtitle").innerHTML = `<span class="tb-grp">${esc(NAV_GRP[cur] || "Antka Damga Takip")}</span><b>${esc(curLab)}</b>`;
+  $("#tbright").innerHTML = `<span class="pill tb-year" title="Çalışılan dönem">${YEAR}</span><span class="av" title="${esc(nm)} · ${esc(role)}">${esc(ini)}</span>`;
+  document.body.classList.toggle("side-folded", !!lsGet("damga.sideFold", false));
+}
+const sideOpen = on => { document.body.classList.toggle("side-open", on); const h = document.querySelector(".hamb"); if (h) h.setAttribute("aria-expanded", on ? "true" : "false"); };
+document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b) return; const a = b.dataset.act;
+  if (a === "sidetoggle") sideOpen(!document.body.classList.contains("side-open"));
+  else if (a === "sideclose") sideOpen(false);
+  else if (a === "sidefold"){ const on = !document.body.classList.contains("side-folded"); lsSet("damga.sideFold", on); document.body.classList.toggle("side-folded", on); }
+ });
+// menüden bir sayfaya geçince çekmece kapanır (yakalama aşamasında: render() menüyü yeniden çizmeden önce)
+document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b && ["view","role","logout"].includes(b.dataset.act) && b.closest("#side")) sideOpen(false); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("side-open")) sideOpen(false); });
 /* ---------------- boot & giriş ---------------- */
 function showScreen(id){ ["setup","login","loading","app"].forEach(s => { const el = document.getElementById("scr-" + s); if (el) el.hidden = s !== id; }); }
 function loginMsg(m, ok){ const el = $("#lmsg"); if (el){ el.textContent = m || ""; el.className = "lmsg" + (ok ? " ok" : ""); } }
