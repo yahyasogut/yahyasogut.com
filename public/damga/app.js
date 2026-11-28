@@ -1,4 +1,4 @@
-/* Antka Damga Takip · yahyasogut.com/damga · v28 */
+/* Antka Damga Takip · yahyasogut.com/damga · v29 */
 (function(){
 "use strict";
 const CFG = window.DAMGA_CONFIG || {};
@@ -3478,9 +3478,15 @@ function viewPeriodExtra(){
       <div class="muted" style="font-size:.78rem">${m.kaynak_url ? `Kayıtlı link: <a href="${esc(m.kaynak_url)}" target="_blank" rel="noopener">tabloyu aç ↗</a>${m.kaynak_sync_at ? ` · son çekim ${esc(dTRs(m.kaynak_sync_at))}${m.kaynak_ad ? ` (${esc(m.kaynak_ad)})` : ""}` : ""}` : "Henüz link kaydedilmedi."}</div></div>
     <div class="share stack" style="gap:8px"><b>Dönem durumu</b>
       ${closed ? `<div class="savings" style="font-size:.9rem">✓ ${YEAR} dönemi ${esc(dTRs(m.kapanis_at))} tarihinde kapatıldı.${pmSummary(m.ozet)}</div><div><button class="btn sm" data-act="pmreopen">Dönemi yeniden aç</button></div>`
-        : `<p class="muted" style="margin:0;font-size:.84rem">Dönem sonunda kapatın: tamamlanan ${fmt(done)} cihazın son damga yılı ${YEAR} olarak işlenir (sonraki muayene ${YEAR + 2}). Tamamlanmayan ${fmt(open)} cihaz isterseniz ${YEAR + 1} listesine “devreden” olarak eklenir.</p>
+        : `<p class="muted" style="margin:0;font-size:.84rem">Dönem sonunda kapatın: tamamlanan ${fmt(done)} cihazın son damga yılı ${YEAR} olarak işlenir (sonraki muayene ${YEAR + 2}). Bu cihazlar ${YEAR + 2} dönemi açılırken (“son damgası ${YEAR} olanları ekle”) listeye gelir. ${YEAR + 1} listesi bağlı tablodan alınır; tamamlanmayanlar otomatik devredilmez.</p>
         <div><button class="btn warn" data-act="pmclose">${YEAR} dönemini kapat…</button></div>`}</div>
+    ${devirCleanup()}
     ${viewPeriodClose()}`; }
+// önceki dönemden "devreden" olarak eklenmiş kayıtlar (bu dönem bağlı tablodan yürütülüyorsa temizlenir)
+const devirItems = () => DEVS_P.filter(o => o.d[24] && new RegExp("^" + (YEAR - 1) + " döneminden devreden").test(o.d[9] || ""));
+function devirCleanup(){ const L = devirItems(); if (!L.length || pmClosed(YEAR)) return "";
+  return `<div class="warnbox row" style="justify-content:space-between;gap:8px"><span><b>${fmt(L.length)}</b> cihaz ${YEAR} listesine ${YEAR - 1} döneminden “devreden” olarak eklenmiş. ${YEAR} listesini bağlı tablodan yürütüyorsanız bunları kaldırın (cihaz kayıtları silinmez; tabloda olanlar içe aktarımda yeniden eşleşir).</span>
+    <button class="btn sm warn" data-act="devirclean">Devreden ${fmt(L.length)} kaydı kaldır</button></div>`; }
 function pmSummary(oz){ if (!oz || !oz.durum) return ""; const D = oz.durum, lab = k => CAT[k]?.l || k;
   return ` <span style="display:block;margin-top:4px;font-size:.84rem">${Object.entries(D).map(([k, n]) => `${esc(lab(k))}: <b>${fmt(n)}</b>`).join(" · ")} · son damga yılı işlenen: <b>${fmt(oz.damga_islenen || 0)}</b> · ${YEAR + 1}'e devreden: <b>${fmt(oz.devreden || 0)}</b></span>`; }
 function viewPeriodClose(){ const P = st.pclose; if (!P) return "";
@@ -3490,6 +3496,7 @@ function viewPeriodClose(){ const P = st.pclose; if (!P) return "";
     <div class="mfhead"><div><div class="eyebrow">Dönem sonu</div><h3 style="margin:2px 0 0">${YEAR} dönemini kapat</h3></div><button class="btn sm" data-act="pcclose" aria-label="Kapat">✕</button></div>
     <div class="mfbody"><div class="tbl-wrap"><table class="rptbl"><tbody>${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td><span class="st ${k}">${esc(CAT[k]?.l || k)}</span></td><td class="r mono">${fmt(n)}</td></tr>`).join("")}</tbody></table></div>
       <ul style="margin:0;padding-left:18px;font-size:.9rem;line-height:1.6"><li><b>${fmt(cnt.tamam || 0)}</b> tamamlanan cihazın son damga yılı <b>${YEAR}</b> olarak işlenir; sonraki muayeneleri ${YEAR + 2}.</li>
+        <li>${YEAR + 1} listesi bağlı tablodan (Google E-Tablolar) gelir; aşağıdaki kutu işaretlenmezse tamamlanmayanlar ${YEAR + 1}'e aktarılmaz.</li>
         <li>Dönem kapalı işaretlenir; liste görüntülenebilir, gerekirse “yeniden aç” ile açılır.</li></ul>
       <label style="display:flex;gap:10px;font-size:.92rem;align-items:flex-start"><input type="checkbox" id="pc-devret" style="margin-top:4px;flex:none" ${P.devret ? "checked" : ""}> <span>Tamamlanmayan <b>${fmt(open)}</b> cihazı (bekliyor, tekrar ziyaret, tutanak) ${YEAR + 1} listesine “${YEAR} döneminden devreden” olarak ekle</span></label>
       <label class="f">Onay için dönem yılını yazın<input id="pc-onay" inputmode="numeric" placeholder="${YEAR}" autocomplete="off"></label></div>
@@ -3517,8 +3524,12 @@ document.addEventListener("click", async e => {
     if (url && !/^https:\/\/([\w-]+\.)*(docs\.google\.com|drive\.google\.com|sharepoint\.com|onedrive\.live\.com|1drv\.ms)\//i.test(url)){ toast("Google E-Tablolar, Google Drive, SharePoint ya da OneDrive linki girin"); return; }
     try { await q(sb.from("period_meta").upsert({ donem: YEAR, kaynak_url: url, updated_at: new Date().toISOString() }, { onConflict: "donem" })); st.pmUrl = null; await pmLoad(true); render(); toast(url ? "Tablo linki kaydedildi" : "Link kaldırıldı"); }
     catch(err){ toast("Kaydedilemedi: " + (/period_meta/.test(err.message) ? "supabase/damga-donem-kapat.sql çalıştırılmalı" : err.message)); } }
+  if (a === "devirclean"){ const L = devirItems(); if (!L.length || !confirm(`${YEAR} listesinden ${L.length} devreden kayıt kaldırılsın mı?\nCihaz kayıtları ve geçmişleri silinmez.`)) return; b.disabled = true;
+    try { const ids = L.map(o => o.d[24]); for (let i = 0; i < ids.length; i += 200) await q(sb.from("period_items").delete().in("id", ids.slice(i, i + 200)));
+      await reloadDevices(); render(); toast(`${ids.length} devreden kayıt ${YEAR} listesinden kaldırıldı`); }
+    catch(err){ b.disabled = false; toast("Kaldırılamadı: " + err.message); } }
   if (a === "pmimport"){ b.disabled = true; b.textContent = "Tablo çekiliyor…"; await pmImport(); }
-  if (a === "pmclose"){ st.pclose = { devret: true }; render(); }
+  if (a === "pmclose"){ st.pclose = { devret: false }; render(); }
   if (a === "pcclose" || (a === "pcback" && e.target === b)){ st.pclose = null; render(); }
   if (a === "pcgo"){ if ((document.getElementById("pc-onay")?.value || "").trim() !== String(YEAR)){ toast(`Onay için ${YEAR} yazın`); return; } b.disabled = true;
     try { const r = await q(sb.rpc("close_period", { p_donem: YEAR, p_devret: !!st.pclose?.devret })); st.pclose = null; await pmLoad(true); await reloadDevices(); try { st.periods = (await q(sb.rpc("list_periods"))).map(p => ({ y: p.donem, n: p.cihaz })); } catch(_){} render();
