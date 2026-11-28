@@ -1,4 +1,4 @@
-/* Antka Damga Takip · yahyasogut.com/damga · v30 */
+/* Antka Damga Takip · yahyasogut.com/damga · v31 */
 (function(){
 "use strict";
 const CFG = window.DAMGA_CONFIG || {};
@@ -1704,6 +1704,7 @@ function impCard(kind){
       ${(d.noSerial||[]).length ? `<details open><summary>${fmt(d.noSerial.length)} satırda seri no veya marka yok (“BILA” gibi)</summary><div class="tbl-wrap" style="margin-top:6px"><table><tbody>${d.noSerial.slice(0,200).map(s => `<tr><td class="mono">${s.row}</td><td>${esc(titleTR(s.unvan))}</td><td>${esc(s.marka||"—")}</td><td class="mono">${esc(s.seri||"—")}</td><td class="muted">${esc(s.reason)}</td></tr>`).join("")}</tbody></table></div>
         <label class="row" style="font-size:.86rem;margin-top:6px"><input id="impnosn" type="checkbox" ${P.includeNoSerial?"checked":""}> Bunları da ekle (seri no sahada tamamlanır). İşaretsizse eklenmez.</label></details>` : ""}
       ${d.errors.length ? `<details open><summary class="warnbox" style="display:list-item">${fmt(d.errors.length)} satırda zorunlu alan eksik, eklenmeyecek</summary><div class="tbl-wrap" style="margin-top:6px"><table><tbody>${d.errors.slice(0,200).map(s => `<tr><td class="mono">${s.row}</td><td>${esc(titleTR(s.unvan||"—"))}</td><td class="muted">${esc(s.reason)}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
+      ${fixListView(d)}
       ${(d.skipped.length + d.errors.length + d.other.length + (d.noSerial||[]).length + (d.dup||[]).length) ? `<div><button class="btn sm" data-act="impreport">Atlanan ve eksik satırları CSV indir</button></div>` : ""}
     </div>` : ""}
     ${P.err ? `<div class="warnbox">${esc(P.err)}</div>` : ""}
@@ -3685,6 +3686,41 @@ document.addEventListener("click", async e => {
   if (a === "hmrm"){ if (!confirm("Bu durak rotanızdan çıkarılsın mı?")) return;
     try { await q(sb.rpc("field_remove_stop", { p_plan: st.fieldPlan, p_business: b.dataset.k })); await loadDynamic(); const box = $("#hminfo"); if (box) box.innerHTML = hInfo(); toast("Durak çıkarıldı"); } catch(err){ toast("Çıkarılamadı: " + err.message); } }
 });
+/* ---------------- içe aktarma düzeltme listesi: hangi satırda, hangi sütunda, ne yapılmalı (Google tablosunda satıra git linkiyle) ---------------- */
+function colL(i){ let s = ""; i = +i + 1; while (i > 0){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+function fixSheetLink(row, colIdx){ const u = (st.imp?.name || "").includes("bağlı tablo") || /Google/.test(st.imp?.name || "") ? (pmOf(YEAR)?.kaynak_url || "") : "";
+  const m = u.match(/\/spreadsheets\/d\/([\w-]{20,})/); if (!m) return ""; const gid = (u.match(/[#&?]gid=(\d+)/) || [])[1] || "0";
+  return `https://docs.google.com/spreadsheets/d/${m[1]}/edit#gid=${gid}&range=${colIdx !== undefined ? colL(colIdx) : "A"}${row}`; }
+function fixRows(d){ if (!d) return []; const G = d.G || {}, map = G.map || {}, out = [];
+  const keyOf = name => (GFIELDS.find(f => f[1] === name.trim()) || [])[0], col = k => map[k] !== undefined ? colL(map[k]) : "?", lab = k => (GFIELDS.find(f => f[0] === k) || [, k])[1];
+  const cols = ks => ks.map(k => `${col(k)} (${lab(k)})`).join(", ");
+  const add = (row, tur, s, ne, k) => out.push({ row, tur, firma: s.unvan || "", marka: s.marka || "", seri: s.seri || "", ne, link: fixSheetLink(row, k !== undefined ? map[k] : undefined) });
+  (d.errors || []).forEach(s => { const ks = String(s.reason || "").replace(/^Eksik:\s*/, "").split(",").map(keyOf).filter(Boolean);
+    add(s.row, "Zorunlu alan eksik", s, ks.length ? `${cols(ks)} sütun${ks.length > 1 ? "larını" : "unu"} doldurun.` : s.reason, ks[0]); });
+  (d.noSerial || []).forEach(s => { const ks = String(s.reason || "").replace(/^Eksik:\s*/, "").split("·")[0].split(",").map(keyOf).filter(Boolean);
+    add(s.row, "Seri no / marka yok", s, `${cols(ks.length ? ks : ["seri"])} sütununa cihaz etiketindeki bilgiyi yazın. Okunmuyorsa boş kalabilir; “Bunları da ekle” işaretlenirse “seri no yok” olarak eklenir.`, ks[0] || "seri"); });
+  (d.dup || []).forEach(s => add(s.row, "Mükerrer", s, s.inFile ? `${s.reason}. Fazla olan satırı silin; farklı bir cihazsa ${col("seri")} sütunundaki seri no'yu düzeltin.`
+    : `Bu cihaz ${YEAR} listesinde zaten kayıtlı (${s.reason.replace(/^.*·\s*/, "")}). Satır tekrar eklenmez; tablodan silebilir ya da bırakabilirsiniz.`, "seri"));
+  (d.other || []).forEach(s => add(s.row, "Başka firmada kayıtlı", s, `${s.reason.replace(/\s*\(devir olabilir\)/, "")}. Seri no doğruysa cihaz el değiştirmiştir: aktarırken “Bunları da ekle”yi işaretleyin. Yanlışsa ${col("seri")} (seri no) ya da ${col("marka")} (marka) sütununu düzeltin.`, "seri"));
+  (d.skipped || []).forEach(s => add(s.row, "Atlandı", s, s.reason || "", undefined));
+  return out.sort((a, b) => a.row - b.row); }
+const FIX_TUR = { "Zorunlu alan eksik": "tekrar", "Seri no / marka yok": "bekliyor", "Mükerrer": "kapsamdisi", "Başka firmada kayıtlı": "bekliyor", "Atlandı": "kapsamdisi" };
+function fixListView(d){ const L = fixRows(d); if (!L.length) return ""; const cnt = {}; L.forEach(x => cnt[x.tur] = (cnt[x.tur] || 0) + 1);
+  const sheet = d.G?.sheet ? `“${esc(d.G.sheet)}” sayfası` : "tablo";
+  return `<details class="card pad stack fixlist" style="gap:8px;border-color:var(--wait)" ${st.fixOpen ? "open" : ""}><summary style="cursor:pointer"><b>Düzeltme listesi · ${fmt(L.length)} satır</b> <span class="muted" style="font-size:.84rem">${Object.entries(cnt).map(([k, n]) => `${k}: ${n}`).join(" · ")}</span></summary>
+    <p class="muted" style="margin:0;font-size:.86rem">Satır numaraları ${sheet} ile aynıdır. Tabloda düzeltip kaydedin, sonra <b>Tablodan içe aktar</b>'a yeniden basın; liste kısalır. ${fixSheetLink(2) ? "“Satıra git” Google tablosunda o hücreyi açar." : ""}</p>
+    <div class="row" style="gap:8px"><button class="btn sm" data-act="fixxlsx">Düzeltme listesini Excel indir</button></div>
+    <div class="tbl-wrap" style="max-height:420px;overflow:auto"><table class="rptbl"><thead><tr><th class="r">Satır</th><th>Sorun</th><th>Firma</th><th>Marka · Seri</th><th>Ne yapılmalı</th><th></th></tr></thead><tbody>
+      ${L.slice(0, 500).map(x => `<tr><td class="r mono"><b>${x.row}</b></td><td><span class="st ${FIX_TUR[x.tur] || ""}">${esc(x.tur)}</span></td><td style="min-width:140px">${esc(titleTR(x.firma || "—"))}</td><td class="mono" style="font-size:.8rem">${esc(x.marka)} ${esc(x.seri)}</td><td style="font-size:.84rem;min-width:260px">${esc(x.ne)}</td>
+        <td>${x.link ? `<a class="link" href="${esc(x.link)}" target="_blank" rel="noopener" style="white-space:nowrap">Satıra git ↗</a>` : ""}</td></tr>`).join("")}</tbody></table></div>
+    ${L.length > 500 ? `<div class="muted" style="font-size:.8rem">İlk 500 satır gösteriliyor; tamamı Excel dosyasında.</div>` : ""}</details>`; }
+document.addEventListener("toggle", e => { if (e.target.classList?.contains("fixlist")) st.fixOpen = e.target.open; }, true);
+document.addEventListener("click", async e => { const b = e.target.closest('[data-act="fixxlsx"]'); if (!b) return; const d = st.imp?.data; if (!d) return;
+  await loadXLSX(); const L = fixRows(d);
+  const ws = XLSX.utils.aoa_to_sheet([["Satır", "Sorun", "Firma", "Marka", "Seri no", "Ne yapılmalı", "Satıra git"], ...L.map(x => [x.row, x.tur, x.firma, x.marka, x.seri, x.ne, x.link ? "Aç" : ""])]);
+  L.forEach((x, i) => { if (x.link){ const ref = "G" + (i + 2); ws[ref] = { t: "s", v: "Aç", l: { Target: x.link } }; } });
+  ws["!cols"] = [{ wch: 7 }, { wch: 20 }, { wch: 34 }, { wch: 14 }, { wch: 18 }, { wch: 90 }, { wch: 10 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Düzeltmeler"); XLSX.writeFile(wb, `duzeltme-listesi-${YEAR}-${todayISO()}.xlsx`); });
 /* ---------------- boot & giriş ---------------- */
 function showScreen(id){ ["setup","login","loading","app"].forEach(s => { const el = document.getElementById("scr-" + s); if (el) el.hidden = s !== id; }); }
 function loginMsg(m, ok){ const el = $("#lmsg"); if (el){ el.textContent = m || ""; el.className = "lmsg" + (ok ? " ok" : ""); } }
