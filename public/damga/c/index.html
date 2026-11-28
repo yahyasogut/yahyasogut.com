@@ -32,6 +32,12 @@ dd{margin:0;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-
 .code{font-family:"JetBrains Mono",monospace;font-size:.8rem;color:var(--muted);padding:0 16px 14px}
 p.note{font-size:.82rem;color:var(--muted);margin:0;text-align:center}
 .empty{padding:24px 16px;text-align:center;color:var(--muted)}
+h2{font:700 1rem Saira,sans-serif;font-stretch:110%;margin:0;padding:14px 16px 6px}
+ul.docs{list-style:none;margin:0;padding:0 16px 16px;display:flex;flex-direction:column;gap:8px}
+ul.docs li{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+ul.docs a{color:inherit;font-weight:700;text-decoration:none}ul.docs a:hover{text-decoration:underline}
+ul.docs small{color:var(--muted);font-size:.78rem;display:block;font-weight:400}.dl{flex:none;font:600 .78rem Saira,sans-serif;letter-spacing:.06em;color:var(--brand);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+.none{color:var(--muted);font-size:.86rem;padding:0 16px 16px}
 </style>
 </head>
 <body>
@@ -48,14 +54,18 @@ p.note{font-size:.82rem;color:var(--muted);margin:0;text-align:center}
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const titleTR = s => String(s||"").toLocaleLowerCase("tr-TR").replace(/(^|[\s\-\/(.])(\S)/g,(m,a,b)=>a+b.toLocaleUpperCase("tr-TR"));
   const fail = m => out.innerHTML = `<div class="empty">${m}</div>`;
-  const code = (new URLSearchParams(location.search).get("k") || "").trim();
+  const qs = new URLSearchParams(location.search), code = (qs.get("e") || qs.get("k") || "").trim();
   const C = window.DAMGA_CONFIG || {};
   if (!code) return fail("QR kodu okunamadı. Etiketi yeniden okutun.");
   if (!C.SUPABASE_URL || !window.supabase) return fail("Sistem şu an kullanılamıyor.");
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  const dTR = s => s ? String(s).slice(0, 10).split("-").reverse().join(".") : "";
+  const TUR = { muayene: "Muayene raporu", damga: "Damga / mühür belgesi", kalibrasyon: "Kalibrasyon sertifikası", diger: "Belge" };
+  const fileURL = p => `${C.SUPABASE_URL}/storage/v1/object/public/belgeler/${String(p).split("/").map(encodeURIComponent).join("/")}`;
   Promise.resolve(sb.rpc("public_device", { p_code: code })).then(({ data: d, error }) => {
     if (error) return fail("Bilgi alınamadı. Lütfen daha sonra tekrar deneyin.");
-    if (!d) return fail(`Bu QR koduna ait cihaz bulunamadı (${esc(code.split("-").slice(0,2).join("-"))}).`);
+    if (!d) return fail(`Bu QR koduna ait kayıt bulunamadı (${esc(code.split("-")[0])}).`);
+    if (d.bos) return fail(`<b>${esc(d.etiket)}</b> numaralı etiket henüz bir cihaza bağlanmadı.<br>Etiket cihaza takılıp sisteme işlendikten sonra bilgiler burada görünecek.`);
     const Y = new Date().getFullYear(), last = d.son_damga_yili, next = last ? last + 2 : null;
     let cls, label, sub;
     if (d.aktif === false || ["cihazyok","kapsamdisi"].includes(d.durum_grup)){ cls = "s-off"; label = "Takip dışı"; sub = "Bu cihaz periyodik muayene takibinden çıkarılmış."; }
@@ -65,12 +75,16 @@ p.note{font-size:.82rem;color:var(--muted);margin:0;text-align:center}
     else { cls = "s-bad"; label = "Muayene süresi geçmiş"; sub = `Son damga ${last}. Cihaz muayene edilene kadar ticari tartımda kullanılmamalı.`; }
     const spec = [["İşletme", titleTR(d.unvan) + (d.ilce ? " · " + titleTR(d.ilce) : "")],["Tip", d.tip || "—"],["Marka / model", `${d.marka||"—"} ${d.model||""}`],["Seri no", d.seri_no || "—"],
       ["Max", d.max_cap || "—"],["Min", d.min_cap || "—"],["e / d", `${d.e || "—"} / ${d.d || "—"}`],["Doğruluk sınıfı", d.sinif || "—"],["Son damga", last || "—"],["Sonraki damga", next || "—"]];
-    document.title = `${d.qr_no} · ${label} · Antka Kalibrasyon`;
+    const docs = d.belgeler || [], forms = d.formlar || [], stamps = d.damgalar || [];
+    document.title = `${d.etiket || d.qr_no} · ${label} · Antka Kalibrasyon`;
     out.innerHTML = `<div class="head"><div class="eyebrow">Tartı aleti periyodik muayene kartı</div><h1>${esc(titleTR(d.cins) || "Tartı aleti")} · ${esc(d.marka||"")}</h1></div>
       <div class="status ${cls}"><b>${esc(label)}</b><span>${esc(sub)}</span></div>
       <dl>${spec.map(([k,v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-      <div class="code">QR ${esc(d.qr_no)}</div>`;
-  }).catch(() => fail("Bağlantı kurulamadı."));
+      <h2>Belgeler</h2>${docs.length ? `<ul class="docs">${docs.map(x => `<li><span><a href="${esc(fileURL(x.path))}" target="_blank" rel="noopener">${esc(TUR[x.tur] || "Belge")}</a><small>${esc(x.ad)}${x.tarih ? " · " + esc(dTR(x.tarih)) : ""}</small></span><a class="dl" href="${esc(fileURL(x.path))}" target="_blank" rel="noopener">AÇ</a></li>`).join("")}</ul>` : `<div class="none">Bu cihaz için yüklenmiş belge yok.</div>`}
+      <h2>Hizmet talep formları</h2>${forms.length ? `<ul class="docs">${forms.map(x => `<li><span><b>${esc(x.no)}</b><small>${esc(x.tur === "HTF" ? "Hizmet talep formu" : x.tur)} · ${esc(dTR(x.tarih))}</small></span></li>`).join("")}</ul>` : `<div class="none">Kayıtlı form yok.</div>`}
+      ${stamps.length ? `<h2>Damga geçmişi</h2><ul class="docs">${stamps.map(x => `<li><span><b>${esc(x.yil || "")} damgası</b><small>${esc(dTR(x.tarih))}</small></span></li>`).join("")}</ul>` : ""}
+      <div class="code">Etiket ${esc(d.etiket || d.qr_no)}</div>`;
+}).catch(() => fail("Bağlantı kurulamadı."));
 })();
 </script>
 </body>

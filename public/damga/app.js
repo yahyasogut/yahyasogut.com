@@ -1,4 +1,4 @@
-/* Antka Damga Takip · yahyasogut.com/damga · v25 */
+/* Antka Damga Takip · yahyasogut.com/damga · v28 */
 (function(){
 "use strict";
 const CFG = window.DAMGA_CONFIG || {};
@@ -276,7 +276,7 @@ function render(){
       : `<div class="card empty" style="max-width:640px;margin:40px auto">${YEAR} döneminde henüz veri yok. Yöneticiniz dönem listesini yüklediğinde burada görünecek.</div>`;
     return;
   }
-  $("#main").innerHTML = (st.view === "ozet" ? reqBanner() : "") + v() + viewHtf() + viewP80() + viewPurge() + viewScan();
+  $("#main").innerHTML = (st.view === "ozet" ? reqBanner() : "") + periodBanner() + v() + viewHtf() + viewP80() + viewPurge() + viewScan();
   sigRestore();
   if (st.view === "planla") hydratePlanner();
 }
@@ -951,10 +951,11 @@ function viewDevice(){
       <div class="row"><button class="btn warn" data-act="evmiss" data-c="${d[11]}" ${st.evReason?"":"disabled"}>Eksikliği kaydet</button></div>
     </article>
     ${devInfoCard(o, role)}
+    ${devDocsCard(o, role)}
     <article class="card pad stack" style="gap:8px"><h3>Geçmiş</h3>
       <ol class="hist">${hist.map(h=>`<li><span class="st ${h.c}">${h.xl?"Excel":h.at.slice(0,10).split("-").reverse().join(".")}</span><div><b>${esc(h.t)}</b>${h.n?`<div class="muted" style="font-size:.84rem">${esc(h.n)}</div>`:""}</div></li>`).join("")}</ol></article>` : ""}
     ${role === "admin" ? `<article class="card pad dc-admin">
-      <div class="qrbox">${d[28] === "antka" ? `${qrSVG(qrURL(d[11]))}<div class="mono" style="font-size:.75rem;text-align:center">${esc(d[11])}</div>` : `<div class="muted" style="font-size:.8rem;text-align:center;padding:10px">${d[27] ? "Cihazda mevcut etiket var; sistem QR'ı basılmadı." : "Etiket henüz bağlanmadı. Saha ekibi mevcut etiketi okutur ya da yeni QR basar."}</div>`}</div>
+      <div class="qrbox">${d[28] === "stok" && lblOfDev(d) ? `${qrSVG(lblURL(lblOfDev(d)))}<div class="mono" style="font-size:.75rem;text-align:center">${esc(d[27])}</div>` : d[28] === "antka" ? `${qrSVG(qrURL(d[11]))}<div class="mono" style="font-size:.75rem;text-align:center">${esc(d[11])}</div>` : `<div class="muted" style="font-size:.8rem;text-align:center;padding:10px">${d[27] ? "Cihazda mevcut etiket var; sistem QR'ı basılmadı." : "Etiket henüz bağlanmadı. Saha ekibi mevcut etiketi okutur ya da yeni QR basar."}</div>`}</div>
       <div class="stack" style="gap:8px;min-width:0"><h3>Yönetici bilgileri</h3>
         <dl class="specgrid spec-sm">${[["Excel satırı", d[17]||"—"],["İlk aktarım durumu", d[9]||"boş"],["Fatura / ödeme notu", d[10]||"—"],["Kime ait", d[13]||"—"],["Bilgi", d[14]||"—"],["Telefon", l.t||"—"],["Adres", titleTR(l.a)],["Sistem kodu", d[11]]].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
         <div class="row" style="gap:8px;align-items:center">${labelBadge(d)}${d[27] ? `<span class="muted mono" style="font-size:.78rem;word-break:break-all">${esc(d[27].slice(0, 120))}</span><button class="btn sm" data-act="lblunlink" data-id="${d[0]}">Etiket bağını kaldır</button>` : labelActs(d)}</div></div>
@@ -1200,6 +1201,7 @@ document.addEventListener("change", e => {
   if (a === "pasel"){ t.checked ? st.pa.sel.add(t.dataset.k) : st.pa.sel.delete(t.dataset.k); const b = document.querySelector('[data-act="paapply"]'); if (b) b.textContent = `Düzeltmeleri uygula (${fmt(st.pa.fix.length + st.pa.sel.size)} kayıt)`; return; }
   if (t.id === "impother"){ if (st.imp) st.imp.includeOther = t.checked; return; }
   if (t.name === "impdup"){ if (st.imp){ st.imp.dupMark = t.value === "isaretle"; render(); } return; }
+  if (a === "impfile" && t.files[0] && t.dataset.kind === "donem" && pmClosed(YEAR)){ toast(`${YEAR} dönemi kapalı; önce yeniden açın ya da ${YEAR + 1} dönemini seçin`); t.value = ""; return; }
   if (a === "impfile" && t.files[0]){ const year = YEAR, kind = t.dataset.kind; st.imp = { name: t.files[0].name, year, kind };
     readImportFile(t.files[0], year, kind).then(d => { st.imp.data = d; render(); setTimeout(() => $("#imp-" + kind)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }).catch(err => { st.imp.err = "Dosya okunamadı: " + err.message; render(); }); return; }
   if (t.id === "fplan"){ st.fieldPlan = t.value; st.open = null; render(); return; }
@@ -1717,7 +1719,8 @@ function viewPeriodCard(){
     <div class="row"><button class="btn" data-act="pexport" ${DEVS.length ? "" : "disabled"}>${YEAR} listesini Excel'e aktar (${fmt(DEVS.filter(o => !o.l.dep).length)} cihaz)</button><button class="btn" data-act="ptemplate">Boş dönem şablonu (.xlsx)</button>
       <label class="btn primary" style="cursor:pointer">Doldurulan şablonu yükle<input type="file" accept=".xlsx,.xls" data-act="impfile" data-kind="donem" hidden></label>
       <button class="btn warn" data-act="pgopen">İçerdeki veriyi temizle</button>
-      ${cand ? `<button class="btn" data-act="mkperiod">Son damgası ${YEAR - 2} olan ${fmt(cand)} cihazı ${YEAR} dönemine ekle</button>` : ""}</div>`}
+      ${cand && !pmClosed(YEAR) ? `<button class="btn" data-act="mkperiod">Son damgası ${YEAR - 2} olan ${fmt(cand)} cihazı ${YEAR} dönemine ekle</button>` : ""}</div>
+    ${viewPeriodExtra()}`}
   </div>`;
 }
 function viewData(){
@@ -1727,6 +1730,7 @@ function viewData(){
   return `<div class="stack" style="max-width:980px;margin:0 auto">
   <div><div class="eyebrow">Yönetici</div><h2>Veri ve ayarlar</h2></div>
   ${viewPeriodCard()}
+  ${viewLabelStock()}
   ${impCard("donem")}
   ${impCard("yeni")}
   ${viewSmsCard()}
@@ -2895,7 +2899,7 @@ function htfMark(){ const H = st.htf; if (!H || !H.ctx) return; const m = lsGet(
   const [, k] = H.ctx.split("|"), d = st.draft[k]; if (d) d.done = m[H.ctx].filter(id => (BY[k]?.d || []).some(x => x[0] === id)); }
 const htfPrinted = (planId, k) => !!lsGet("damga.htfDone", {})[planId + "|" + k];
 /* ---------------- 80 mm termal yazıcı (SP-L39 BT): ESC/POS, Bluetooth (BLE) / RawBT / tarayıcı ---------------- */
-const P80_DEF = { cols: 48, cp: "pc857", method: "", mode: "img" };
+const P80_DEF = { cols: 48, cp: "pc857", method: "", mode: "img", dark: "koyu", fs: 24 };
 const p80cfg = () => Object.assign({}, P80_DEF, lsGet("damga.p80", {}));
 // PC857 (Türkçe) kod sayfası
 const CP857 = { "Ç":0x80,"ü":0x81,"é":0x82,"â":0x83,"ä":0x84,"à":0x85,"å":0x86,"ç":0x87,"ê":0x88,"ë":0x89,"è":0x8A,"ï":0x8B,"î":0x8C,"ı":0x8D,"Ä":0x8E,"Å":0x8F,"É":0x90,"æ":0x91,"Æ":0x92,
@@ -2919,29 +2923,94 @@ function p80lines(doc, cols){ const L = [];
     if (x.kv){ const k = x.kv[0] + ": ", v = String(x.kv[1] ?? ""); const ws = p80wrap(k + v, w); ws.forEach((s, i) => L.push({ s: i ? "  " + s : s, b: x.b })); return; }
     p80wrap(x.t ?? "", w).forEach(s => L.push({ s, a: x.a, b: x.b, big: x.big })); });
   return L; }
-// Görüntü (raster) modu: metin tuvale çizilip GS v 0 ile basılır; yazıcının kod sayfasından bağımsız, tüm Türkçe harfler doğru çıkar
+// Görüntü (raster) modu: belge tuvale orantılı, kalın yazıyla çizilir (etiket: değer sütunları, tablo, onay kutuları), GS v 0 ile basılır.
+// Yazıcının kod sayfasından bağımsızdır; önizleme de aynı tuvalden üretilir (ekranda görülen = kâğıda çıkan).
+const P80_FONT = '"Roboto","Noto Sans","Segoe UI","DejaVu Sans",Arial,sans-serif';
+const P80_DARK = { normal: 430, koyu: 560, cokkoyu: 660 };   // gri kenar pikselleri siyaha sayma eşiği (R+G+B)
+function p80canvas(doc){
+  const C = p80cfg(), W = C.cols <= 32 ? 384 : 576, K = W / 576, S = Math.round((C.fs || 24) * K), PAD = 4, IW = W - PAD * 2;
+  const heavy = C.dark === "cokkoyu", FN = (sz, b) => `${b || heavy ? "700" : "500"} ${Math.round(sz)}px ${P80_FONT}`;
+  const meas = document.createElement("canvas").getContext("2d");
+  const wrap = (txt, font, max) => { meas.font = font; const out = []; String(txt ?? "").split("\n").forEach(par => { let line = "";
+    par.split(/\s+/).filter(Boolean).forEach(w => { const tryL = line ? line + " " + w : w;
+      if (meas.measureText(tryL).width <= max) { line = tryL; return; }
+      if (line) out.push(line); line = "";
+      while (meas.measureText(w).width > max){ let i = w.length; while (i > 1 && meas.measureText(w.slice(0, i)).width > max) i--; out.push(w.slice(0, i)); w = w.slice(i); }
+      line = w; });
+    out.push(line); }); return out; };
+  // etiket sütunu genişliği: belgedeki en uzun etiket (en fazla genişliğin %42'si)
+  meas.font = FN(S, 1); const KW = Math.min(IW * 0.42, Math.max(0, ...doc.filter(x => x.kv).map(x => meas.measureText(x.kv[0] + ":").width)) + 10);
+  const ops = []; let y = PAD;   // önce yerleşim, sonra çizim
+  const LH = sz => Math.round(sz * 1.3);
+  doc.forEach(x => {
+    if (x.logo){ const ok = P80_LOGO.complete && P80_LOGO.naturalWidth; const lw = Math.min(W * 0.5, 300 * K), lh = ok ? lw * P80_LOGO.naturalHeight / P80_LOGO.naturalWidth : 0; if (ok) ops.push({ k: "im", im: P80_LOGO, x: (W - lw) / 2, y, w: lw, h: lh }); y += lh + 6; return; }
+    if (x.img){ const im = x.img; if (!im || !im.complete || !im.naturalWidth) return; const iw = W * (x.w || 0.55), ih = iw * im.naturalHeight / im.naturalWidth; ops.push({ k: "im", im, x: (W - iw) / 2, y: y + 2, w: iw, h: ih, px: x.px }); y += ih + 6; return; }
+    if (x.hr){ y += 5; ops.push({ k: x.hr === "=" ? "hr2" : "hr1", y }); y += x.hr === "=" ? 9 : 7; return; }
+    if (x.gap){ y += Math.round(S * 0.7 * x.gap); return; }
+    if (x.sigline){ y += 4; ops.push({ k: "dash", x: W * 0.15, w: W * 0.7, y }); y += 4; return; }
+    if (x.kv){ const sz = S * (x.sm ? 0.88 : 1), vs = wrap(x.kv[1] || "-", FN(sz, x.b), IW - KW);
+      ops.push({ k: "tx", s: x.kv[0] + ":", x: PAD, y, f: FN(sz, 1) }); vs.forEach((v, i) => ops.push({ k: "tx", s: v, x: PAD + KW, y: y + i * LH(sz), f: FN(sz, x.b) }));
+      y += vs.length * LH(sz) + 2; return; }
+    if (x.chk){ // iki sütunlu onay kutuları: [[etiket, işaretli], ...]
+      const sz = S * 0.86, colW = IW / 2, bx = Math.round(sz * 0.85);
+      for (let i = 0; i < x.chk.length; i += 2){ let h = 0;
+        x.chk.slice(i, i + 2).forEach(([lab, on], j) => { const cx = PAD + j * colW, ls = wrap(lab, FN(sz), colW - bx - 14);
+          ops.push({ k: "box", x: cx, y: y + 2, s: bx, on }); ls.forEach((l, li) => ops.push({ k: "tx", s: l, x: cx + bx + 8, y: y + li * LH(sz), f: FN(sz) })); h = Math.max(h, ls.length * LH(sz)); });
+        y += h + 4; } return; }
+    if (x.tbl){ // { cols: [[başlık, oran, hiza]], rows: [[...]] }
+      const sz = S * 0.82, cw = x.tbl.cols.map(c => c[1] * IW), cx = cw.reduce((a, w, i) => (a.push(i ? a[i - 1] + cw[i - 1] : PAD), a), []);
+      const row = (cells, b, shade) => { const ls = cells.map((c, i) => wrap(c, FN(sz, b), cw[i] - 8)); const h = Math.max(...ls.map(l => l.length)) * LH(sz) + 8;
+        if (shade) ops.push({ k: "fill", x: PAD, y, w: IW, h }); ops.push({ k: "rect", x: PAD, y, w: IW, h }); cx.slice(1).forEach(xx => ops.push({ k: "vl", x: xx, y, h }));
+        ls.forEach((l, i) => l.forEach((s, li) => ops.push({ k: "tx", s, x: x.tbl.cols[i][2] === "c" ? cx[i] + cw[i] / 2 : cx[i] + 4, y: y + 4 + li * LH(sz), f: FN(sz, b), a: x.tbl.cols[i][2] === "c" ? "c" : "" })));
+        y += h; };
+      row(x.tbl.cols.map(c => c[0]), 1, 1); x.tbl.rows.forEach(r => row(r, 0)); y += 6; return; }
+    const sz = S * (x.big ? 1.45 : x.sm ? 0.82 : 1), f = FN(sz, x.b || x.big), ls = wrap(x.t, f, IW - (x.inv ? 16 : 0)), h = ls.length * LH(sz);
+    if (x.inv) ops.push({ k: "fill", x: PAD, y: y - 2, w: IW, h: h + 4, inv: 1 });
+    ls.forEach((s, i) => ops.push({ k: "tx", s, x: x.a === "c" ? W / 2 : x.a === "r" ? W - PAD : PAD, y: y + i * LH(sz), f, a: x.a, inv: x.inv }));
+    y += h + (x.big ? 4 : 1) + (x.inv ? 6 : 0);
+  });
+  const H = Math.ceil(y + PAD + 4), cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.textBaseline = "top";
+  ops.forEach(o => { g.fillStyle = "#000"; g.strokeStyle = "#000";
+    if (o.k === "im"){ g.imageSmoothingEnabled = !o.px; g.drawImage(o.im, o.x, o.y, o.w, o.h); g.imageSmoothingEnabled = true; }
+    else if (o.k === "hr1"){ g.fillRect(PAD, o.y, IW, 2); }
+    else if (o.k === "hr2"){ g.fillRect(PAD, o.y, IW, 3); g.fillRect(PAD, o.y + 5, IW, 2); }
+    else if (o.k === "dash"){ for (let xx = o.x; xx < o.x + o.w; xx += 10) g.fillRect(xx, o.y, 6, 2); }
+    else if (o.k === "fill"){ g.fillStyle = o.inv ? "#000" : "#d0d0d0"; g.fillRect(o.x, o.y, o.w, o.h); }
+    else if (o.k === "rect"){ g.lineWidth = 2; g.strokeRect(o.x + 1, o.y + 1, o.w - 2, o.h); }
+    else if (o.k === "vl"){ g.fillRect(o.x, o.y, 2, o.h); }
+    else if (o.k === "box"){ g.lineWidth = 2.5; g.strokeRect(o.x + 1, o.y + 1, o.s, o.s); if (o.on){ g.lineWidth = 3.5; g.beginPath(); g.moveTo(o.x + 4, o.y + o.s * 0.55); g.lineTo(o.x + o.s * 0.42, o.y + o.s - 2); g.lineTo(o.x + o.s - 2, o.y + 3); g.stroke(); } }
+    else if (o.k === "tx"){ g.font = o.f; g.textAlign = o.a === "c" ? "center" : o.a === "r" ? "right" : "left"; g.fillStyle = o.inv ? "#fff" : "#000"; g.fillText(o.s, o.x, o.y + 1); g.textAlign = "left"; } });
+  // eşikleme: kâğıda çıkacak saf siyah-beyaz görüntü (gri kenarlar koyuluk ayarına göre siyaha döner)
+  const thr = P80_DARK[C.dark] || P80_DARK.koyu, id = g.getImageData(0, 0, W, H), px = id.data;
+  for (let i = 0; i < px.length; i += 4){ const v = px[i] + px[i + 1] + px[i + 2] < thr ? 0 : 255; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; }
+  g.putImageData(id, 0, 0); return cv;
+}
 function p80raster(doc){
-  const C = p80cfg(), L = p80lines(doc, C.cols), W = C.cols <= 32 ? 384 : 576, fs = Math.floor(W / C.cols / 0.6), lh = Math.round(fs * 1.28);
-  const logoOk = P80_LOGO.complete && P80_LOGO.naturalWidth > 0, LH = logoOk ? Math.round(Math.min(W * 0.55, 320) * P80_LOGO.naturalHeight / P80_LOGO.naturalWidth) + 8 : 0;
-  const imH = l => { const im = l.img; if (!im || !im.complete || !im.naturalWidth) return 0; return Math.round(W * l.iw * im.naturalHeight / im.naturalWidth) + 6; };
-  const H = L.reduce((h, l) => h + (l.logo ? LH : l.img ? imH(l) : l.big ? lh * 2 : lh), 0) + 8;
-  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
-  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#000"; g.textBaseline = "top";
-  let y = 4; L.forEach(l => { if (l.img){ const ih = imH(l); if (ih){ const iw = Math.round(W * l.iw); g.imageSmoothingEnabled = !l.px; g.drawImage(l.img, Math.round((W - iw) / 2), y + 3, iw, ih - 6); g.imageSmoothingEnabled = true; } y += ih; return; } if (l.logo){ if (logoOk){ const lw = Math.min(W * 0.55, 320), lhh = LH - 8; g.drawImage(P80_LOGO, (W - lw) / 2, y, lw, lhh); } y += LH; return; } const size = l.big ? fs * 2 : fs; g.font = `${l.b || l.big ? "bold " : ""}${size}px "DejaVu Sans Mono","Droid Sans Mono","Roboto Mono","Courier New",monospace`;
-    const w = g.measureText(l.s).width, x = l.a === "c" ? Math.max(0, (W - w) / 2) : l.a === "r" ? Math.max(0, W - w) : 0;
-    g.fillText(l.s, x, y + (l.big ? 2 : 1)); y += l.big ? lh * 2 : lh; });
-  const px = g.getImageData(0, 0, W, H).data, bw = W / 8, B = [0x1B,0x40];
+  const cv = p80canvas(doc), W = cv.width, H = cv.height, px = cv.getContext("2d").getImageData(0, 0, W, H).data, bw = W / 8, B = [0x1B,0x40];
   for (let y0 = 0; y0 < H; y0 += 128){ const rows = Math.min(128, H - y0); B.push(0x1D,0x76,0x30,0x00, bw & 255, bw >> 8, rows & 255, rows >> 8);
-    for (let yy = y0; yy < y0 + rows; yy++) for (let xb = 0; xb < bw; xb++){ let v = 0; for (let bit = 0; bit < 8; bit++){ const i = (yy * W + xb * 8 + bit) * 4; if (px[i] + px[i + 1] + px[i + 2] < 384) v |= 0x80 >> bit; } B.push(v); } }
+    for (let yy = y0; yy < y0 + rows; yy++) for (let xb = 0; xb < bw; xb++){ let v = 0; for (let bit = 0; bit < 8; bit++){ if (px[(yy * W + xb * 8 + bit) * 4] === 0) v |= 0x80 >> bit; } B.push(v); } }
   B.push(0x1B,0x64,4, 0x1D,0x56,0x42,0x00); return new Uint8Array(B);
 }
+// metin modu için tablo ve onay kutuları düz satırlara çevrilir
+function p80flat(doc){ return doc.flatMap(x => x.chk ? x.chk.map(([l, on]) => ({ t: `[${on ? "X" : " "}] ${l}` }))
+  : x.tbl ? x.tbl.rows.map(r => ({ t: r.map((c, i) => i ? `${x.tbl.cols[i][0]}: ${c}` : c).join("  ") })) : x.sigline ? [{ t: "______________________", a: "c" }] : [x]); }
+function p80lines(doc, cols){ const L = [];
+  p80flat(doc).forEach(x => { const w = x.big ? Math.floor(cols / 2) : cols;
+    if (x.logo || x.img) return;
+    if (x.hr){ L.push({ s: (x.hr === "=" ? "=" : "-").repeat(cols) }); return; }
+    if (x.gap){ for (let i = 0; i < x.gap; i++) L.push({ s: "" }); return; }
+    if (x.kv){ const k = x.kv[0] + ": ", v = String(x.kv[1] ?? ""); p80wrap(k + v, w).forEach((s, i) => L.push({ s: i ? "  " + s : s, b: x.b })); return; }
+    p80wrap(x.t ?? "", w).forEach(s => L.push({ s, a: x.a, b: x.b || x.inv, big: x.big })); });
+  return L; }
 function p80bytes(doc){ if (p80cfg().mode !== "text" || doc.some(x => x.img)) return p80raster(doc); const C = p80cfg(), L = p80lines(doc, C.cols), B = [0x1B,0x40];
   if (C.cp === "pc857") B.push(0x1B,0x74,13);
-  L.filter(l => !l.logo).forEach(l => { B.push(0x1B,0x61, l.a === "c" ? 1 : l.a === "r" ? 2 : 0, 0x1B,0x45, l.b ? 1 : 0, 0x1D,0x21, l.big ? 0x11 : 0x00); B.push(...p80enc(l.s, C.cp), 0x0A); });
+  L.forEach(l => { B.push(0x1B,0x61, l.a === "c" ? 1 : l.a === "r" ? 2 : 0, 0x1B,0x45, l.b ? 1 : 0, 0x1D,0x21, l.big ? 0x11 : 0x00); B.push(...p80enc(l.s, C.cp), 0x0A); });
   B.push(0x1B,0x45,0, 0x1D,0x21,0, 0x1B,0x61,0, 0x1B,0x64,4, 0x1D,0x56,0x42,0x00);
   return new Uint8Array(B); }
-function p80preview(doc){ const C = p80cfg(), L = p80lines(doc, C.cols);
-  return `<div class="p80paper" style="--cols:${C.cols}">${L.map(l => l.img ? `<div style="text-align:center;padding:3px 0"><img src="${l.img.src}" alt="" style="width:${l.iw * 100}%;${l.px ? "image-rendering:pixelated" : ""}"></div>` : l.logo ? `<div style="text-align:center;padding:4px 0"><img src="antka-logo.png" alt="" style="width:55%;filter:grayscale(1) contrast(2)"></div>` : `<div class="p80l${l.b ? " b" : ""}${l.big ? " big" : ""}" style="text-align:${l.a === "c" ? "center" : l.a === "r" ? "right" : "left"}">${esc(l.s) || "&nbsp;"}</div>`).join("")}</div>`; }
+// önizleme: kâğıda gidecek görüntünün aynısı
+function p80preview(doc){ let src = ""; try { src = p80canvas(doc).toDataURL("image/png"); } catch(_){}
+  return `<div class="p80paper img"><img src="${src}" alt="Çıktı önizlemesi" style="width:100%;display:block;image-rendering:pixelated"></div>`; }
 
 /* ---- Bluetooth (BLE) — Chrome/Android: navigator.bluetooth ---- */
 const P80_SERVICES = ["000018f0-0000-1000-8000-00805f9b34fb","e7810a71-73ae-499d-8c15-faa9aef0c3f2","49535343-fe7d-4ae5-8fa9-9fafd205e455","0000ff00-0000-1000-8000-00805f9b34fb",
@@ -2965,14 +3034,14 @@ async function p80ble(bytes){
 function p80rawbt(bytes){ let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b)); const b64 = btoa(bin);
   location.href = `intent:base64,${b64}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`; }
 /* ---- tarayıcı yazdır (80 mm sayfa) ---- */
-function p80browser(doc0, title, tot = 1){ const C = p80cfg(), w = window.open("", "_blank"); if (!w){ toast("Açılır pencere engellendi"); return; }
-  const L = Array.from({ length: tot }, (_, i) => p80lines(p80copy(doc0, i + 1, tot), C.cols).concat(i < tot - 1 ? [{ s: "", brk: 1 }] : [])).flat();
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:80mm auto;margin:3mm}body{margin:0;font:12px/1.35 "Courier New",monospace;width:72mm}.b{font-weight:700}.big{font-size:18px;font-weight:700}div{white-space:pre-wrap;word-break:break-word}.brk{page-break-after:always}</style></head><body>${L.map(l => l.img ? `<div style="text-align:center"><img src="${l.img.src}" style="width:${l.iw * 100}%;${l.px ? "image-rendering:pixelated" : ""}"></div>` : l.logo ? `<div style="text-align:center"><img src="${APP_URL}antka-logo.png" style="width:55%"></div>` : `<div class="${l.b ? "b" : ""}${l.big ? " big" : ""}${l.brk ? " brk" : ""}" style="text-align:${l.a === "c" ? "center" : l.a === "r" ? "right" : "left"}">${esc(l.s) || "&nbsp;"}</div>`).join("")}<script>onload=()=>setTimeout(()=>print(),200)<\/script></body></html>`); w.document.close(); }
+function p80browser(doc0, title, tot = 1){ const w = window.open("", "_blank"); if (!w){ toast("Açılır pencere engellendi"); return; }
+  const imgs = Array.from({ length: tot }, (_, i) => p80canvas(p80copy(doc0, i + 1, tot)).toDataURL("image/png"));
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:80mm auto;margin:2mm}body{margin:0;width:76mm}img{width:72mm;display:block;image-rendering:pixelated}.brk{page-break-after:always}</style></head><body>${imgs.map((s, i) => `<img src="${s}" class="${i < imgs.length - 1 ? "brk" : ""}">`).join("")}<script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); }
 
 /* ---- yazdırma penceresi (önizleme + Yazdır / İptal) ---- */
 function p80open(o){ st.p80 = Object.assign({ busy: false, err: "", copies: 2 }, o); render(); }
 // çift nüsha: her nüshanın başına etiket eklenir, aralarında kesim yapılır
-const p80copy = (doc, n, tot) => { if (tot <= 1) return doc; const lab = { t: `${n}. NÜSHA · ${n === 1 ? "MÜŞTERİ" : "FİRMA"}`, a: "c", b: 1 }; return doc[0] && doc[0].logo ? [doc[0], lab, ...doc.slice(1)] : [lab, ...doc]; };
+const p80copy = (doc, n, tot) => { if (tot <= 1) return doc; const lab = { t: `${n}. NÜSHA · ${n === 1 ? "MÜŞTERİ" : "FİRMA"}`, a: "c", b: 1, inv: 1 }; return doc[0] && doc[0].logo ? [doc[0], lab, ...doc.slice(1)] : [lab, ...doc]; };
 function p80all(doc, tot){ const parts = Array.from({ length: tot }, (_, i) => p80bytes(p80copy(doc, i + 1, tot))); const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0)); let o = 0; parts.forEach(p => { out.set(p, o); o += p.length; }); return out; }
 function viewP80(){
   const P = st.p80; if (!P) return ""; const C = p80cfg(), doc = P.build();
@@ -2980,8 +3049,10 @@ function viewP80(){
     <div class="mfhead"><div><div class="eyebrow">80 mm termal yazıcı · SP-L39 BT</div><h3 style="margin:2px 0 0">${esc(P.title)}</h3></div><button class="btn sm" data-act="p80close" aria-label="Kapat">✕</button></div>
     <div class="mfbody p80body"><div class="p80edit">${P.editor ? P.editor() : ""}
       <details><summary style="font-size:.84rem">Yazıcı ayarları</summary><div class="mfgrid" style="margin-top:8px">
-        <label class="f">Satır genişliği<select data-p80c="cols">${[48,42,32].map(n => `<option value="${n}" ${C.cols === n ? "selected" : ""}>${n} karakter${n === 48 ? " (80 mm)" : n === 32 ? " (58 mm)" : ""}</option>`).join("")}</select></label>
+        <label class="f">Kâğıt<select data-p80c="cols">${[[48,"80 mm"],[32,"58 mm"]].map(([n, l]) => `<option value="${n}" ${(C.cols <= 32 ? 32 : 48) === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label class="f">Baskı modu<select data-p80c="mode"><option value="img" ${C.mode !== "text" ? "selected" : ""}>Görüntü · Türkçe tam uyumlu (önerilen)</option><option value="text" ${C.mode === "text" ? "selected" : ""}>Metin · hızlı</option></select></label>
+        <label class="f">Koyuluk<select data-p80c="dark">${[["normal","Normal"],["koyu","Koyu (önerilen)"],["cokkoyu","Çok koyu · tümü kalın"]].map(([v, l]) => `<option value="${v}" ${(C.dark || "koyu") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="f">Yazı boyutu<select data-p80c="fs">${[[22,"Küçük"],[24,"Normal"],[27,"Büyük"]].map(([v, l]) => `<option value="${v}" ${(C.fs || 24) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label class="f">Türkçe karakter (metin modu)<select data-p80c="cp"><option value="pc857" ${C.cp === "pc857" ? "selected" : ""}>PC857 kod sayfası</option><option value="ascii" ${C.cp === "ascii" ? "selected" : ""}>Türkçe harfleri sadeleştir (ç→c)</option></select></label>
       </div><p class="muted" style="font-size:.78rem;margin:6px 0 0">Görüntü modu her yazıcıda Türkçe harfleri doğru basar (biraz daha yavaş gönderilir). “Bluetooth” düğmesi ilk kullanımda yazıcıyı seçtirir (L39 BT Printer).</p></details></div>
       <div class="p80prev"><div class="muted" style="font-size:.78rem;margin-bottom:6px">${P.copies > 1 ? `${P.copies} nüsha ayrı ayrı basılır (1. Müşteri, 2. Firma) · sıradaki: <b>${P.next || 1}. nüsha</b>` : "1 nüsha"}</div>${p80preview(p80copy(doc, P.next || 1, P.copies || 1))}</div></div>
@@ -3012,7 +3083,7 @@ document.addEventListener("click", async e => {
     st.p80 = null; render();
   } catch(err){ P.busy = false; P.err = err.name === "NotFoundError" ? "Yazıcı seçilmedi." : (err.message || String(err)); if (/GATT|disconnect/i.test(P.err)){ p80dev = null; p80ch = null; } render(); }
 });
-document.addEventListener("change", e => { const t = e.target; if (!st.p80 || !t.dataset.p80c) return; const C = p80cfg(); C[t.dataset.p80c] = t.dataset.p80c === "cols" ? +t.value : t.value; lsSet("damga.p80", C); render(); });
+document.addEventListener("change", e => { const t = e.target; if (!st.p80 || !t.dataset.p80c) return; const C = p80cfg(); C[t.dataset.p80c] = ["cols","fs"].includes(t.dataset.p80c) ? +t.value : t.value; lsSet("damga.p80", C); render(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && st.p80){ st.p80 = null; render(); } });
 
 /* ---------------- Tutanak (Adreste yok) ---------------- */
@@ -3035,10 +3106,11 @@ function tutEditor(){ const T = st.tut, inp = (k, lab, w) => `<label class="f${w
 function tutDoc(){ const T = st.tut;
   return [ { logo: 1 }, ...(T.kurum ? [{ t: T.kurum, a: "c", b: 1 }] : []), { t: "TUTANAKTIR", a: "c", big: 1 }, { hr: "=" },
     { kv: ["Tarih", T.tarih] }, { kv: ["Müşteri", T.musteri], b: 1 }, { kv: ["Lokasyon", T.lokasyon] }, { hr: "-" },
-    { t: "Cihaz(lar):", b: 1 }, ...T.ids.map((id, i) => { const d = DEVID[id]?.d || []; return { t: `${i + 1}) ${d[2] || "-"} ${d[3] || ""} · S/N ${d[4] || "-"}` }; }), { hr: "-" },
+    { t: `CİHAZLAR (${T.ids.length})`, b: 1 },
+    { tbl: { cols: [["#", 0.08, "c"], ["Marka / Model", 0.47], ["Seri No", 0.45]], rows: T.ids.map((id, i) => { const d = DEVID[id]?.d || []; return [String(i + 1), `${d[2] || "-"} ${d[3] || ""}`.trim(), d[4] || "-"]; }) } },
     { t: T.metin }, { gap: 1 },
-    { kv: ["Düzenleyen", T.duzenleyen] }, ...sigLines("tut_duz", 0.5), { gap: 1 },
-    { kv: ["Firma yetkilisi", T.yetkili] }, ...sigLines("tut_yet", 0.5), { hr: "-" } ]; }
+    { t: "DÜZENLEYEN", a: "c", b: 1, sm: 1 }, ...(SIG.tut_duz ? sigLines("tut_duz", 0.5) : [{ gap: 3 }]), { sigline: 1 }, { t: T.duzenleyen || "", a: "c" }, { gap: 1 },
+    { t: "FİRMA YETKİLİSİ", a: "c", b: 1, sm: 1 }, ...(SIG.tut_yet ? sigLines("tut_yet", 0.5) : [{ gap: 3 }]), { sigline: 1 }, { t: T.yetkili || "", a: "c" }, { gap: 2 } ]; }
 async function tutSave(){ const T = st.tut, p = st.plans.find(x => x.id === st.fieldPlan); if (!p) return;
   const devTxt = T.ids.map(id => { const d = DEVID[id]?.d || []; return `${d[2] || ""} ${d[4] || ""}`.trim(); }).join(", ");
   const r = { planId: p.id, k: T.k, st: "adresteyok", done: [], note: `Tutanak düzenlendi (${T.tarih}): ${devTxt}`.slice(0, 500), by: st.me, at: new Date().toISOString() };
@@ -3048,17 +3120,20 @@ document.addEventListener("input", e => { const t = e.target; if (st.tut && t.da
 document.addEventListener("change", e => { const t = e.target; if (st.tut && t.dataset.tutd){ const id = +t.dataset.tutd; st.tut.ids = t.checked ? [...new Set([...st.tut.ids, id])] : st.tut.ids.filter(x => x !== id); render(); } });
 
 /* ---------------- Hizmet Talep Formu → 80 mm ---------------- */
-function htf80Doc(){ const H = st.htf, f = H.f, F = H.firma;
-  return [ { logo: 1 }, { t: F.ad, a: "c", b: 1 }, { t: "HİZMET TALEP FORMU", a: "c", big: 1 }, { t: `Tarih: ${f.tarih}${f.no ? "   No: " + f.no : ""}`, a: "c" }, { hr: "=" },
-    { kv: ["Firma", f.ad], b: 1 }, ...(f.sube ? [{ kv: ["Şube", f.sube] }] : []), ...(f.tel ? [{ kv: ["Tel", f.tel] }] : []), ...(f.vergi ? [{ kv: ["Vergi D./No", f.vergi] }] : []),
-    { kv: ["Cihaz yeri", f.yer] }, ...(f.mahalle ? [{ kv: ["Mahalle", f.mahalle] }] : []), ...(f.cadde ? [{ kv: ["Cadde", f.cadde] }] : []), ...(f.sokak ? [{ kv: ["Sokak", f.sokak] }] : []),
-    ...((f.dis || f.ic) ? [{ kv: ["Kapı no", [f.dis, f.ic && "İç " + f.ic].filter(Boolean).join(" / ")] }] : []), ...(f.eposta ? [{ kv: ["E-mail", f.eposta] }] : []),
-    { kv: ["Yetkili", f.yetkili || "______________"] }, { kv: ["Doğum tarihi", f.dogum || "__/__/____"] }, { kv: ["T.C. No", f.tc || "______________"] }, { hr: "-" },
-    ...HTF_CHECKS.map(([k, lab]) => ({ t: `[${H.checks[k] ? "X" : " "}] ${lab}` })), { hr: "-" },
+function htf80Doc(){ const H = st.htf, f = H.f, F = H.firma, kapi = [f.dis, f.ic && "İç " + f.ic].filter(Boolean).join(" / ");
+  const kv = (k, v, o) => v ? [Object.assign({ kv: [k, v] }, o || {})] : [];
+  return [ { logo: 1 }, { t: F.ad, a: "c", b: 1 }, { t: "HİZMET TALEP FORMU", a: "c", big: 1 },
+    { kv: ["Tarih", f.tarih] }, { kv: ["Form No", f.no || "-"], b: 1 }, { hr: "=" },
+    { kv: ["Firma", f.ad], b: 1 }, ...kv("Şube", f.sube), ...kv("Telefon", f.tel), ...kv("Vergi D./No", f.vergi),
+    { kv: ["Cihaz yeri", f.yer] }, ...kv("Mahalle", f.mahalle), ...kv("Cadde", f.cadde), ...kv("Sokak", f.sokak), ...kv("Kapı no", kapi), ...kv("E-posta", f.eposta),
+    { hr: "-" }, { kv: ["Yetkili", f.yetkili || "-"], b: 1 }, { kv: ["Doğum tarihi", f.dogum || "-"] }, { kv: ["T.C. No", f.tc || "-"] }, { hr: "-" },
+    { chk: HTF_CHECKS.map(([k, lab]) => [lab, !!H.checks[k]]) }, { hr: "-" },
     { t: `CİHAZLAR (${H.rows.length})`, b: 1 },
-    ...H.rows.flatMap((r, i) => [{ t: `${i + 1}) ${r.marka} ${r.tip}  Sınıf ${r.sinif}`, b: 1 }, { t: `   Kap. ${r.kap || "-"}  S/N ${r.seri || "-"}` }, { t: `   Üretim ${r.uretim || "-"}  d ${r.d || "-"}  e ${r.e || "-"}` }]),
-    { hr: "-" }, { t: `Listede nitelikleri yazılı firmamızda kullanılmakta olan (AWI/NAWI) tartı aletlerinin ${f.yil} yılı (Periyodik / Tamir Sonrası) muayenelerinin yapılması, mühürleme işlemlerinin gerçekleşmesi ve muayene raporlarının düzenlenerek tarafımıza iletilmesi hususunda gereğini rica ederiz.` },
-    { gap: 1 }, ...(SIG.htf ? [{ t: `Yetkili: ${f.yetkili}`, a: "c" }, ...sigLines("htf", 0.6)] : []), { hr: "-" }, { t: F.alt, a: "c" }, { t: F.eposta, a: "c" } ]; }
+    { tbl: { cols: [["#", 0.07, "c"], ["Marka / Tip", 0.31], ["Seri No", 0.27], ["Kap.", 0.13, "c"], ["d", 0.11, "c"], ["e", 0.11, "c"]],
+      rows: H.rows.map((r, i) => [String(i + 1), `${r.marka} ${r.tip}`.trim() + ` · Sınıf ${r.sinif || "-"}` + (r.uretim ? ` · ${r.uretim}` : ""), r.seri || "-", r.kap || "-", r.d || "-", r.e || "-"]) } },
+    { t: `Listede nitelikleri yazılı firmamızda kullanılmakta olan (AWI/NAWI) tartı aletlerinin ${f.yil} yılı (Periyodik / Tamir Sonrası) muayenelerinin yapılması, mühürleme işlemlerinin gerçekleşmesi ve muayene raporlarının düzenlenerek tarafımıza iletilmesi hususunda gereğini rica ederiz.`, sm: 1 },
+    { gap: 1 }, { t: "YETKİLİ İMZASI", a: "c", b: 1, sm: 1 }, ...(SIG.htf ? sigLines("htf", 0.55) : [{ gap: 3 }]), { sigline: 1 }, { t: f.yetkili || "", a: "c", b: 1 }, { gap: 1 },
+    { hr: "-" }, { t: F.alt, a: "c", sm: 1 }, { t: F.eposta, a: "c", sm: 1 }, { gap: 2 } ]; }
 document.addEventListener("click", async e => { const b = e.target.closest('[data-act="htf80"]'); if (!b || !st.htf) return; if (!htfValid()) return;
   b.disabled = true; const okNo = await htfNumber(); b.disabled = false; if (!okNo) return; lsSet("damga.htfFirma", st.htf.firma);
   const keep = st.htf; p80open({ title: "Hizmet Talep Formu", editor: () => `<p class="muted" style="margin:0;font-size:.86rem">Önizleme sağda. Bir alanı değiştirmek için İptal'e basın; form açık kalır, düzenleyip tekrar yazdırın.</p>`, build: () => { const cur = st.htf; st.htf = keep; const d = htf80Doc(); st.htf = cur; return d; }, after: async () => { const cur = st.htf; st.htf = keep; htfMark(); await htfSaveFill(); st.htf = cur; }, final: async () => { st.htf = null; } }); st.htf = keep; render(); });
@@ -3106,15 +3181,19 @@ document.addEventListener("click", async e => {
 document.addEventListener("change", e => { if (e.target.name === "pgscope" && st.purge){ st.purge.scope = e.target.value; render(); } });
 document.addEventListener("input", e => { if (!st.purge) return; if (e.target.id === "pg-code") st.purge.code = e.target.value; if (e.target.id === "pg-confirm") st.purge.confirm = e.target.value; });
 /* ---------------- QR etiket: cihazdaki mevcut etiket okutulup eşleştirilir (değişmez) · etiketi olmayana sahada Antka QR basılır ---------------- */
-const LBL_KAY = { mevcut: "Mevcut etiket", antka: "Antka QR etiketi" };
-function labelBadge(d){ return d[27] ? `<span class="st tamam" title="${esc(d[27])}">🏷 ${d[28] === "antka" ? "QR basıldı" : "Etiket bağlı"}</span>` : `<span class="st bekliyor">Etiket yok</span>`; }
+const LBL_KAY = { mevcut: "Mevcut etiket", antka: "Antka QR etiketi", stok: "Stok etiketi" };
+const LBL_RE = /([A-Za-z]{2,8}\d{5})(?![0-9])/;
+// okutulan/yazılan metinden stok etiket numarası (ANTKA00001); yalnızca rakam yazılırsa ANTKA öneki eklenir
+const stockCode = txt => { const s = String(txt || "").trim(); if (/^\d{1,5}$/.test(s)) return "ANTKA" + s.padStart(5, "0"); const m = s.match(LBL_RE); return m ? m[1].toUpperCase() : null; };
+function labelBadge(d){ return d[27] ? `<span class="st tamam" title="${esc(d[27])}">🏷 ${d[28] === "stok" ? esc(d[27]) : d[28] === "antka" ? "QR basıldı" : "Etiket bağlı"}</span>` : `<span class="st bekliyor">Etiket yok</span>`; }
 function labelActs(d){
-  if (d[27]) return `<span class="muted" style="font-size:.8rem">🏷 ${LBL_KAY[d[28]] || "Etiket"} bağlı</span>`;
-  return `<span class="row" style="gap:6px"><button type="button" class="btn sm" data-act="lblscan" data-id="${d[0]}">📷 Mevcut etiketi okut</button><button type="button" class="btn sm" data-act="lblprint" data-id="${d[0]}">🖨 QR bas</button></span>`;
+  if (d[27]) return `<span class="muted" style="font-size:.8rem">🏷 ${LBL_KAY[d[28]] || "Etiket"} bağlı${d[28] === "stok" ? ` · <b class="mono">${esc(d[27])}</b>` : ""}</span>`;
+  return `<span class="row" style="gap:6px"><button type="button" class="btn sm primary" data-act="lblscan" data-id="${d[0]}">🏷 Etiket ekle · okut / yaz</button><button type="button" class="link" data-act="lblprint" data-id="${d[0]}" style="font-size:.8rem">Etiket yoksa QR bas</button></span>`;
 }
 // okutulan içerikten cihazı bul: bağlı etiket → Antka QR kodu (EL-000123) → panel linki (#c-…)
 function labelFind(txt){ const t = String(txt || "").trim(); if (!t) return null;
   const all = Object.values(DEVID), hit = all.find(o => o.d[27] && o.d[27] === t); if (hit) return hit;
+  const sc = stockCode(t); if (sc){ const h2 = all.find(o => o.d[27] === sc); if (h2) return h2; }
   const m = t.match(/(EL-\d{6})/) || t.match(/#c-([A-Z0-9-]+)/i); if (m && DEVBY[m[1]]) return DEVBY[m[1]];
   return all.find(o => o.d[11] === t.toUpperCase()) || null; }
 const isAntkaQR = t => /[?&]k=EL-\d{6}-/.test(t) || new RegExp("^" + String(APP_URL).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "#c-").test(t);
@@ -3131,11 +3210,12 @@ function scanStop(){ clearTimeout(SCAN.timer); SCAN.timer = null; if (SCAN.strea
 function scanClose(){ scanStop(); st.scan = null; render(); }
 function viewScan(){ const S = st.scan; if (!S) return ""; const o = S.id ? DEVID[S.id] : null;
   return `<div class="mfback" data-act="scanback"><div class="mfdlg card" role="dialog" aria-modal="true" aria-label="Etiket okut" style="max-width:520px">
-    <div class="mfhead"><div><div class="eyebrow">${o ? "Mevcut etiketi bu cihaza bağla" : "Etiketi okutup cihazı bul"}</div><h3 style="margin:2px 0 0">${o ? `${esc(o.d[2] || "Cihaz")} ${esc(o.d[3] || "")} · S/N ${esc(o.d[4] || "—")}` : "Etiket okut"}</h3></div><button class="btn sm" data-act="scanclose" aria-label="Kapat">✕</button></div>
+    <div class="mfhead"><div><div class="eyebrow">${o ? "Etiketi bu cihaza bağla" : "Etiketi okutup cihazı bul"}</div><h3 style="margin:2px 0 0">${o ? `${esc(o.d[2] || "Cihaz")} ${esc(o.d[3] || "")} · S/N ${esc(o.d[4] || "—")}` : "Etiket okut"}</h3></div><button class="btn sm" data-act="scanclose" aria-label="Kapat">✕</button></div>
     <div class="mfbody"><div class="scanbox"><video id="scanv" playsinline muted autoplay></video><div class="scanaim" aria-hidden="true"></div></div>
-      <p class="muted" style="margin:0;font-size:.84rem">Kamerayı cihazdaki QR etiketine tutun; okununca otomatik ${o ? "bağlanır. Bağlanan etiket sonradan değiştirilemez (yalnızca yönetici)" : "cihaz kartı açılır"}.</p>
+      <p class="muted" style="margin:0;font-size:.84rem">Kamerayı etiketteki QR koduna tutun; okununca otomatik ${o ? "bağlanır. Bağlanan etiket sonradan değiştirilemez (yalnızca yönetici)" : "cihaz kartı açılır"}.</p>
       ${S.err ? `<div class="warnbox">${esc(S.err)}</div>` : ""}
-      <details ${S.err ? "open" : ""}><summary style="font-size:.86rem">Okunmuyor mu? Etiketteki numarayı elle yazın</summary><div class="row" style="margin-top:6px"><input id="scanman" type="text" autocomplete="off" placeholder="Etiket no / kod" style="flex:1 1 200px"><button class="btn sm" data-act="scanman">Kullan</button></div></details></div>
+      <div class="stack" style="gap:4px"><b style="font-size:.88rem">Okutamazsanız etiketteki numarayı yazın</b><div class="row"><input id="scanman" type="text" autocomplete="off" autocapitalize="characters" placeholder="ANTKA00001 ya da yalnızca 1" style="flex:1 1 200px;font-family:var(--mono,monospace)"><button class="btn sm primary" data-act="scanman">Kaydet</button></div>
+        <span class="muted" style="font-size:.78rem">Yalnızca rakam yazarsanız ANTKA öneki eklenir (1 → ANTKA00001).</span></div></div>
     <div class="mffoot"><span style="flex:1"></span><button class="btn" data-act="scanclose">Kapat</button></div></div></div>`; }
 let jsqrLoad = null;
 function loadJsQR(){ if (window.jsQR) return Promise.resolve(); return jsqrLoad || (jsqrLoad = new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"; s.onload = ok; s.onerror = () => { jsqrLoad = null; no(new Error("QR okuyucu yüklenemedi")); }; document.head.appendChild(s); })); }
@@ -3160,8 +3240,14 @@ async function scanFound(txt){ const S = st.scan; if (!S) return; txt = String(t
     scanClose(); st.devCode = o.d[11]; st.view = "cihaz"; st.evReason = null; try { history.replaceState(null, "", "#c-" + o.d[11]); } catch(_){} render(); window.scrollTo(0, 0); return; }
   const o = DEVID[S.id]; if (!o){ scanClose(); return; }
   const other = labelFind(txt); if (other && other !== o && other.d[27] === txt){ S.err = `Bu etiket başka bir cihaza bağlı: ${titleTR(other.l.n)} · ${other.d[2] || ""} S/N ${other.d[4] || "—"}`; render(); return; }
-  if (!confirm(`Etiket bu cihaza bağlansın mı?\n\n${o.d[2] || ""} ${o.d[3] || ""} · S/N ${o.d[4] || "—"}\nEtiket: ${txt.slice(0, 120)}\n\nBağlandıktan sonra saha ekibi değiştiremez.`)){ S.err = ""; render(); setTimeout(scanStart, 60); return; }
-  try { await labelLink(o.d[0], txt, isAntkaQR(txt) ? "antka" : "mevcut"); scanClose(); toast("Etiket cihaza bağlandı"); }
+  const sc = stockCode(txt), shown = sc || txt.slice(0, 120);
+  if (!confirm(`Etiket bu cihaza bağlansın mı?\n\n${o.d[2] || ""} ${o.d[3] || ""} · S/N ${o.d[4] || "—"}\nEtiket: ${shown}\n\nBağlandıktan sonra saha ekibi değiştiremez.`)){ S.err = ""; render(); setTimeout(scanStart, 60); return; }
+  try {
+    if (sc){ try { await q(sb.rpc("link_stock_label", { p_device: o.d[0], p_code: sc })); labelLocal(o.d[0], sc, "stok"); const L = (st.lbls || []).find(x => x.qr_no === sc); if (L){ L.device_id = o.d[0]; L.durum = "bagli"; } }
+      catch(err){ if (/stokunda yok/.test(err.message) && !/^\d+$/.test(txt) && confirm(`${sc} etiket stokunda kayıtlı değil.\nCihazdaki mevcut (başka firmanın) etiketi olarak bağlansın mı?`)) await labelLink(o.d[0], txt, "mevcut");
+        else throw new Error(/link_stock_label/.test(err.message) ? "stok etiketi altyapısı kurulu değil (supabase/damga-etiket-stok.sql çalıştırılmalı)" : err.message); } }
+    else await labelLink(o.d[0], txt, isAntkaQR(txt) ? "antka" : "mevcut");
+    scanClose(); toast(`Etiket cihaza bağlandı${sc ? " · " + sc : ""}`); }
   catch(err){ S.err = "Bağlanamadı: " + err.message; render(); } }
 
 /* ---- etiketi olmayan cihaz: 80 mm yazıcıdan Antka QR etiketi ---- */
@@ -3266,6 +3352,183 @@ const sigEnd = () => { if (!sigCur) return; const { cv } = sigCur, id = cv.datas
 document.addEventListener("pointerup", sigEnd); document.addEventListener("pointercancel", sigEnd);
 document.addEventListener("click", e => { const b = e.target.closest('[data-act="sigclear"]'); if (!b) return; e.preventDefault(); const id = b.dataset.id; delete SIG[id];
   const cv = document.querySelector(`canvas.sigpad[data-sig="${id}"]`); if (cv) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); sigStatus(id); });
+/* ---------------- stok QR etiketleri (ANTKA00001…) · cihaz belgeleri · herkese açık cihaz sayfası linki ---------------- */
+const lblURL = L => `${PUBLIC_QR_URL}?e=${L.qr_no}-${L.qr_key}`;
+const lblOfDev = d => d[28] === "stok" ? (st.lbls || []).find(x => x.qr_no === d[27]) : null;
+// cihazın dışarıya açık sayfası: stok etiketi varsa onun adresi, yoksa sistem QR adresi
+const devPublicURL = d => { const L = lblOfDev(d); return L ? lblURL(L) : (d[19] ? `${PUBLIC_QR_URL}?k=${d[11]}-${d[19]}` : ""); };
+async function lblLoad(force){ if (st.lbls && !force) return; st.lbls = []; st.lblErr = "";
+  try { st.lbls = await fetchAll("qr_labels", "*", "qr_no"); } catch(err){ st.lblErr = /qr_labels|relation|exist/i.test(err.message) ? "Etiket stoku tablosu hazır değil: supabase/damga-etiket-stok.sql çalıştırılmalı." : err.message; } }
+const LBL_DUR = { basildi: ["Boşta", "bekliyor"], bos: ["Boşta", "bekliyor"], bagli: ["Cihaza bağlı", "tamam"], iptal: ["İptal", "tekrar"] };
+function viewLabelStock(){
+  if (!st.lbls){ lblLoad().then(render); return `<div class="card pad">Etiket stoku yükleniyor…</div>`; }
+  const L = st.lbls, S = st.lblUI = st.lblUI || { n: 21, pre: "ANTKA", q: "", fmt: "a4", from: "", to: "" };
+  const cnt = k => L.filter(x => (k === "bos" ? ["bos","basildi"].includes(x.durum) : x.durum === k)).length;
+  const qq = TRU(S.q), list = L.filter(x => !qq || TRU(x.qr_no).includes(qq) || (x.device_id && DEVID[x.device_id] && TRU(DEVID[x.device_id].l.n + " " + DEVID[x.device_id].d[4]).includes(qq))).slice(-60).reverse();
+  const last = L.filter(x => x.qr_no.startsWith(S.pre)).map(x => x.qr_no).sort().pop();
+  return `<div class="card pad stack" style="gap:12px" id="lblstock"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="eyebrow">QR etiket stoku</div><h3 style="margin:2px 0 0">Stok Etiketleri</h3></div>
+    <span class="muted" style="font-size:.84rem">Toplam ${fmt(L.length)} · <b>${fmt(cnt("bos"))}</b> boşta · ${fmt(cnt("bagli"))} cihaza bağlı${cnt("iptal") ? ` · ${fmt(cnt("iptal"))} iptal` : ""}</span></div>
+    ${st.lblErr ? `<div class="warnbox">${esc(st.lblErr)}</div>` : ""}
+    <p class="muted" style="margin:0;font-size:.86rem">Etiketler sırayla numaralanır (${esc(S.pre)}00001, ${esc(S.pre)}00002…). QR'da numara ile birlikte tahmin edilemez bir anahtar bulunur; okutulunca cihazın herkese açık sayfası açılır. Saha ekibi etiketi cihaza yapıştırıp “Etiket ekle”den okutur ya da numarasını yazar.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label class="f" style="flex:0 1 110px">Önek<input data-lblui="pre" value="${esc(S.pre)}" maxlength="8" autocapitalize="characters"></label>
+      <label class="f" style="flex:0 1 110px">Adet<input data-lblui="n" type="number" min="1" max="2000" value="${S.n}"></label>
+      <label class="f" style="flex:1 1 220px">Baskı biçimi<select data-lblui="fmt">${LBL_FMT.map(([k, lab]) => `<option value="${k}" ${S.fmt === k ? "selected" : ""}>${lab}</option>`).join("")}</select></label>
+      <button class="btn primary" data-act="lblnew">Yeni etiket üret ve bas</button></div>
+    <div class="muted" style="font-size:.8rem;margin-top:-6px">${last ? `Son üretilen: <b class="mono">${esc(last)}</b> · yeni etiketler buradan devam eder.` : `İlk etiket ${esc(S.pre)}00001 olacak.`} A4 3×7 sayfa 21 etiket alır.</div>
+    <details><summary style="font-size:.86rem">Var olan etiketleri yeniden bas</summary><div class="row" style="gap:8px;margin-top:8px;align-items:flex-end;flex-wrap:wrap">
+      <label class="f" style="flex:0 1 160px">İlk numara<input data-lblui="from" value="${esc(S.from)}" placeholder="${esc(S.pre)}00001"></label><label class="f" style="flex:0 1 160px">Son numara<input data-lblui="to" value="${esc(S.to)}" placeholder="${esc(S.pre)}00021"></label>
+      <button class="btn" data-act="lblreprint">Bas</button></div></details>
+    <div class="row"><input data-lblui="q" type="search" value="${esc(S.q)}" placeholder="Etiket no, firma ya da seri no ara" style="flex:1 1 240px"><button class="btn sm" data-act="lblreload">Yenile</button></div>
+    <div class="tbl-wrap"><table class="rptbl"><thead><tr><th>Etiket</th><th>Durum</th><th>Cihaz</th><th>Bağlanma</th><th></th></tr></thead><tbody>
+      ${list.map(x => { const o = x.device_id && DEVID[x.device_id], dd = LBL_DUR[x.durum] || [x.durum, ""]; return `<tr><td class="mono"><b>${esc(x.qr_no)}</b></td><td><span class="st ${dd[1]}">${dd[0]}</span></td>
+        <td>${o ? `<button class="link" data-act="dev" data-c="${o.d[11]}">${esc(titleTR(o.l.n))}</button> <span class="muted mono" style="font-size:.78rem">${esc(o.d[2] || "")} · ${esc(o.d[4] || "")}</span>` : x.device_id ? `<span class="muted">#${x.device_id} (dönem dışı)</span>` : "—"}</td>
+        <td class="mono" style="font-size:.8rem">${x.bagli_at ? esc(String(x.bagli_at).slice(0, 10).split("-").reverse().join(".")) : ""}</td>
+        <td><a class="link" href="${esc(lblURL(x))}" target="_blank" rel="noopener" style="font-size:.8rem">Sayfa ↗</a></td></tr>`; }).join("") || `<tr><td colspan="5" class="muted">${L.length ? "Aramaya uyan etiket yok." : "Henüz etiket üretilmedi."}</td></tr>`}
+    </tbody></table></div>${L.length > 60 && !S.q ? `<div class="muted" style="font-size:.8rem">Son 60 etiket gösteriliyor; aramayla diğerlerini bulun.</div>` : ""}</div>`;
+}
+/* ---- baskı: A4 yaprak etiket, etiket yazıcısı (50×30 mm) ya da 80 mm termal ---- */
+const LBL_FMT = [["a4", "A4 yaprak · 3×7 (63,5×38,1 mm)"], ["a4s", "A4 yaprak · 4×10 (48,5×25,4 mm)"], ["l5030", "Etiket yazıcısı · 50×30 mm"], ["l4030", "Etiket yazıcısı · 40×30 mm"], ["p80", "80 mm termal yazıcı (alt alta)"]];
+function lblSheet(labels, f){
+  const qr = L => qrSVG(lblURL(L));
+  const one = L => `<div class="lb"><div class="q">${qr(L)}</div><div class="t"><div class="b">ANTKA KALİBRASYON</div><div class="n">${esc(L.qr_no)}</div><div class="s">Periyodik muayene · belgeler için okutun</div></div></div>`;
+  const P = { a4: { page: "A4", m: "12mm 7mm", grid: "repeat(3,63.5mm)", row: "38.1mm", gap: "0 2.5mm", q: "26mm", n: "11pt" }, a4s: { page: "A4", m: "13mm 5mm", grid: "repeat(4,48.5mm)", row: "25.4mm", gap: "0 2mm", q: "19mm", n: "9pt" },
+    l5030: { page: "50mm 30mm", m: "0", grid: "50mm", row: "30mm", gap: "0", q: "24mm", n: "11pt", each: 1 }, l4030: { page: "40mm 30mm", m: "0", grid: "40mm", row: "30mm", gap: "0", q: "22mm", n: "9pt", each: 1 } }[f];
+  return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Antka QR etiketleri (${labels.length})</title><style>
+  @page{size:${P.page};margin:${P.m}}*{box-sizing:border-box}body{margin:0;font:7pt/1.2 Arial,Helvetica,sans-serif;color:#000}
+  .sheet{display:grid;grid-template-columns:${P.grid};grid-auto-rows:${P.row};gap:${P.gap};justify-content:center}
+  .lb{display:flex;align-items:center;gap:1.5mm;padding:1.5mm;overflow:hidden;break-inside:avoid;${P.each ? "page-break-after:always;height:30mm" : "border:0.2mm dashed #bbb"}}
+  .q{width:${P.q};flex:none}.q svg{width:${P.q};height:${P.q};display:block}.t{min-width:0;display:flex;flex-direction:column;gap:.6mm}
+  .b{font-weight:700;letter-spacing:.04em;font-size:6pt}.n{font:700 ${P.n} "DejaVu Sans Mono","Courier New",monospace;letter-spacing:.02em}.s{font-size:5.6pt;color:#222}
+  .hint{font:10pt Arial;margin:0 0 4mm;color:#555}@media print{.hint{display:none}.lb{border-color:transparent}}
+  </style></head><body><p class="hint">${labels.length} etiket · ${esc((LBL_FMT.find(x => x[0] === f) || [])[1] || "")}. Yazdırırken ölçek %100 ve kenar boşluğu “yok/varsayılan” seçin.</p><div class="sheet">${labels.map(one).join("")}</div>
+  <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`;
+}
+function lblP80Doc(labels){ return labels.flatMap((L, i) => { const qq = qrcode(0, "M"); qq.addData(lblURL(L)); qq.make(); const img = new Image(); img.src = qq.createDataURL(8, 2);
+  return [ { t: "ANTKA KALİBRASYON", a: "c", b: 1, sm: 1 }, { img, w: 0.5, px: 1 }, { t: L.qr_no, a: "c", big: 1 }, { t: "Periyodik muayene · belgeler için okutun", a: "c", sm: 1 }, ...(i < labels.length - 1 ? [{ gap: 1 }, { sigline: 1 }, { gap: 1 }] : [{ gap: 2 }]) ]; }); }
+function lblPrintSet(labels, f){
+  if (!labels.length){ toast("Basılacak etiket yok"); return; } if (!window.qrcode){ toast("QR kütüphanesi yüklenemedi; sayfayı yenileyin"); return; }
+  if (f === "p80"){ const doc = lblP80Doc(labels); p80open({ title: `QR etiketleri (${labels.length})`, copies: 1, build: () => doc, editor: () => `<p class="muted" style="margin:0;font-size:.86rem">${esc(labels[0].qr_no)} – ${esc(labels[labels.length - 1].qr_no)} · ${labels.length} etiket alt alta basılır; kesik çizgilerden kesin.</p>` }); return; }
+  const html = lblSheet(labels, f), w = window.open("", "_blank");
+  if (w){ w.document.open(); w.document.write(html); w.document.close(); } else { downloadFile(`antka-etiket-${labels[0].qr_no}-${labels[labels.length - 1].qr_no}.html`, html, "text/html;charset=utf-8"); toast("Açılır pencere engellendi; etiket dosyası indirildi"); } }
+document.addEventListener("input", e => { const t = e.target; if (!t.dataset.lblui) return; const S = st.lblUI; S[t.dataset.lblui] = t.dataset.lblui === "n" ? Math.max(1, Math.min(2000, +t.value || 1)) : t.dataset.lblui === "pre" ? t.value.toLocaleUpperCase("tr-TR").replace(/[^A-Z]/g, "") : t.value;
+  if (t.dataset.lblui === "q"){ const a = document.activeElement, pos = t.selectionStart; render(); const n = document.querySelector('[data-lblui="q"]'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } } });
+document.addEventListener("change", e => { const t = e.target; if (t.dataset.lblui === "fmt"){ st.lblUI.fmt = t.value; } });
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return; const a = b.dataset.act, S = st.lblUI;
+  if (a === "lblnew"){ if (!confirm(`${S.n} yeni etiket üretilsin mi? (${S.pre || "ANTKA"} öneki, son numaradan devam eder)`)) return; b.disabled = true;
+    try { const rows = await q(sb.rpc("create_label_batch", { p_count: S.n, p_prefix: S.pre || "ANTKA" })); await lblLoad(true); render(); lblPrintSet(rows || [], S.fmt); toast(`${(rows || []).length} etiket üretildi: ${rows?.[0]?.qr_no || ""} – ${rows?.[rows.length - 1]?.qr_no || ""}`); }
+    catch(err){ b.disabled = false; toast("Üretilemedi: " + (/create_label_batch/.test(err.message) ? "supabase/damga-etiket-stok.sql çalıştırılmalı" : err.message)); } }
+  if (a === "lblreprint"){ const f0 = stockCode(S.from), t0 = stockCode(S.to) || f0; if (!f0){ toast("İlk etiket numarasını yazın (örn. ANTKA00001)"); return; }
+    const rows = (st.lbls || []).filter(x => x.qr_no >= f0 && x.qr_no <= t0 && x.qr_no.length === f0.length).sort((x, y) => x.qr_no.localeCompare(y.qr_no));
+    if (!rows.length){ toast("Bu aralıkta etiket yok"); return; } if (rows.length > 300 && !confirm(`${rows.length} etiket basılacak. Devam edilsin mi?`)) return; lblPrintSet(rows, S.fmt); }
+  if (a === "lblreload"){ await lblLoad(true); render(); }
+  if (a === "doccopy"){ try { await navigator.clipboard.writeText(b.dataset.u); toast("Link kopyalandı"); } catch(_){ prompt("Linki kopyalayın", b.dataset.u); } }
+  if (a === "docdel"){ const id = +b.dataset.id, D = (st.docs[b.dataset.dev] || []).find(x => x.id === id); if (!D || !confirm(`“${D.ad}” silinsin mi? Herkese açık sayfadan da kalkar.`)) return;
+    try { await sb.storage.from("belgeler").remove([D.path]); await q(sb.from("device_docs").delete().eq("id", id)); st.docs[b.dataset.dev] = st.docs[b.dataset.dev].filter(x => x.id !== id); render(); toast("Belge silindi"); } catch(err){ toast("Silinemedi: " + err.message); } }
+});
+
+/* ---- cihaz belgeleri (yönetici yükler; herkese açık sayfada listelenir) ---- */
+const DOC_TUR = [["muayene", "Muayene raporu"], ["damga", "Damga / mühür belgesi"], ["kalibrasyon", "Kalibrasyon sertifikası"], ["diger", "Diğer belge"]];
+st.docs = st.docs || {};
+async function docsLoad(id){ if (st.docs[id]) return; st.docs[id] = [];
+  try { st.docs[id] = await q(sb.from("device_docs").select("*").eq("device_id", id).order("created_at", { ascending: false })); } catch(err){ st.docs[id] = []; st.docErr = /device_docs|relation|exist/i.test(err.message) ? "Belge altyapısı hazır değil: supabase/damga-etiket-stok.sql çalıştırılmalı." : err.message; } }
+const docURL = path => `${CFG.SUPABASE_URL}/storage/v1/object/public/belgeler/${path.split("/").map(encodeURIComponent).join("/")}`;
+function devDocsCard(o, role){ const d = o.d, id = d[0], pub = devPublicURL(d);
+  if (st.docs[id] === undefined){ docsLoad(id).then(render); if (!st.lbls) lblLoad().then(render); }
+  const docs = st.docs[id] || [], adm = role === "admin";
+  return `<article class="card pad stack" style="gap:10px"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Belgeler ve Dışa Açık Sayfa</h3>${pub ? `<span class="row" style="gap:6px"><a class="btn sm" href="${esc(pub)}" target="_blank" rel="noopener">Sayfayı aç ↗</a>${adm ? `<button class="btn sm" data-act="doccopy" data-u="${esc(pub)}">Linki kopyala</button>` : ""}</span>` : ""}</div>
+    <p class="muted" style="margin:0;font-size:.84rem">${d[28] === "stok" ? `Cihazdaki <b class="mono">${esc(d[27])}</b> etiketi okutulunca bu sayfa açılır.` : "Cihaza stok etiketi bağlanınca etiketteki QR bu sayfayı açar."} Sayfada cihaz bilgileri, damga durumu, aşağıdaki belgeler ve hizmet talep formu numaraları görünür; fiyat, telefon, adres ve kişisel bilgiler görünmez.</p>
+    ${st.docErr ? `<div class="warnbox">${esc(st.docErr)}</div>` : ""}
+    <div class="stack" style="gap:6px">${docs.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 12px"><span style="min-width:0"><b>${esc((DOC_TUR.find(t => t[0] === x.tur) || [, x.tur])[1])}</b> · <a href="${esc(docURL(x.path))}" target="_blank" rel="noopener">${esc(x.ad)}</a>
+      ${x.created_at ? `<span class="muted" style="font-size:.78rem"> · ${esc(String(x.created_at).slice(0, 10).split("-").reverse().join("."))}</span>` : ""}</span>${adm ? `<button class="link" data-act="docdel" data-id="${x.id}" data-dev="${id}" style="color:var(--bad)">Sil</button>` : ""}</div>`).join("") || `<div class="muted" style="font-size:.86rem">Henüz belge yok.</div>`}</div>
+    ${adm ? `<form class="row docform" data-dev="${id}" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="flex:0 1 200px">Belge türü<select name="tur">${DOC_TUR.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+      <label class="f" style="flex:1 1 220px">Dosya (PDF ya da fotoğraf, en fazla 10 MB)<input type="file" name="file" accept="application/pdf,image/*" required></label><button class="btn primary">Yükle</button></form>` : ""}</article>`; }
+document.addEventListener("submit", async e => { const f = e.target; if (!f.classList?.contains("docform")) return; e.preventDefault();
+  const id = +f.dataset.dev, file = f.file.files[0], tur = f.tur.value; if (!file) return; if (file.size > 10 * 1024 * 1024){ toast("Dosya 10 MB'tan büyük"); return; }
+  const safe = file.name.normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "-").slice(-60) || "belge";
+  const rnd = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, "").slice(0, 16), path = `${id}/${rnd}-${safe}`;
+  const btn = f.querySelector("button"); btn.disabled = true; btn.textContent = "Yükleniyor…";
+  try { const { error } = await sb.storage.from("belgeler").upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false }); if (error) throw error;
+    await q(sb.from("device_docs").insert({ device_id: id, tur, ad: file.name.slice(0, 120), path, boyut: file.size, tip: file.type || "" }));
+    delete st.docs[id]; await docsLoad(id); render(); toast("Belge yüklendi; herkese açık sayfada görünür"); }
+  catch(err){ btn.disabled = false; btn.textContent = "Yükle"; toast("Yüklenemedi: " + (/bucket|not found/i.test(err.message) ? "belgeler klasörü yok (supabase/damga-etiket-stok.sql çalıştırılmalı)" : err.message)); } });
+/* ---------------- dönem kapatma · dönemin bağlı tablosu (Google E-Tablolar / SharePoint linki) ---------------- */
+let pmP = null;
+function pmLoad(force){ if (st.pmeta && !force) return Promise.resolve(); if (pmP && !force) return pmP;
+  pmP = fetchAll("period_meta", "*", "donem").then(r => { st.pmeta = Object.fromEntries(r.map(x => [x.donem, x])); st.pmErr = ""; })
+    .catch(err => { st.pmeta = {}; st.pmErr = /period_meta|relation|exist/i.test(err.message) ? "Dönem kapatma altyapısı hazır değil: supabase/damga-donem-kapat.sql çalıştırılmalı." : err.message; }).finally(() => { pmP = null; });
+  return pmP; }
+const pmOf = y => (st.pmeta || {})[y] || null;
+const pmClosed = y => !!pmOf(y)?.kapali;
+const dTRs = s => s ? new Date(s).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+function periodBanner(){ if (!(st.isAdmin && st.role === "admin")) return ""; if (!st.pmeta){ pmLoad().then(render); return ""; }
+  if (!pmClosed(YEAR) || !["ozet","planla","musteriler"].includes(st.view)) return "";
+  return `<div class="warnbox row" style="justify-content:space-between;margin-bottom:16px"><span><b>${YEAR} dönemi kapatıldı</b> (${esc(dTRs(pmOf(YEAR).kapanis_at))}). Bu dönemin listesi yalnızca görüntüleme içindir; yeni çalışmalar için sağ üstten ${YEAR + 1} dönemini seçin.</span><button class="btn sm" data-act="donemgo" data-y="${YEAR + 1}">${YEAR + 1} dönemine geç</button></div>`; }
+// dönem kartına eklenen bölüm: bağlı tablo + kapatma
+function viewPeriodExtra(){
+  if (!st.pmeta){ pmLoad().then(render); return `<div class="muted" style="font-size:.86rem">Dönem ayarları yükleniyor…</div>`; }
+  const m = pmOf(YEAR) || {}, url = st.pmUrl ?? m.kaynak_url ?? "", closed = !!m.kapali;
+  const open = DEVS_P.filter(o => !o.l.dep && ["bekliyor","tekrar","tutanak"].includes(o.d[8])).length, done = DEVS_P.filter(o => !o.l.dep && o.d[8] === "tamam").length;
+  return `${st.pmErr ? `<div class="warnbox">${esc(st.pmErr)}</div>` : ""}
+    <div class="share stack" style="gap:8px"><b>Bağlı tablo · ${YEAR} dönem listesi</b>
+      <p class="muted" style="margin:0;font-size:.84rem">Dönem listesini tuttuğunuz Google E-Tablolar ya da SharePoint/OneDrive Excel dosyasının paylaşım linkini kaydedin. “Tablodan içe aktar” dosyayı çeker ve normal dönem içe aktarımındaki önizlemeyi açar (sistemde olan cihazlar eşleşir, yeniler eklenir). Tablo “Bağlantıya sahip herkes görüntüleyebilir” olarak paylaşılmalı.</p>
+      <div class="row" style="gap:8px"><input id="pm-url" type="url" value="${esc(url)}" placeholder="https://docs.google.com/spreadsheets/d/… ya da https://…sharepoint.com/…" style="flex:1 1 320px" ${closed ? "disabled" : ""}>
+        <button class="btn sm" data-act="pmsave" ${closed ? "disabled" : ""}>Linki kaydet</button><button class="btn sm primary" data-act="pmimport" ${closed || !(m.kaynak_url || url) ? "disabled" : ""}>Tablodan içe aktar</button></div>
+      <div class="muted" style="font-size:.78rem">${m.kaynak_url ? `Kayıtlı link: <a href="${esc(m.kaynak_url)}" target="_blank" rel="noopener">tabloyu aç ↗</a>${m.kaynak_sync_at ? ` · son çekim ${esc(dTRs(m.kaynak_sync_at))}${m.kaynak_ad ? ` (${esc(m.kaynak_ad)})` : ""}` : ""}` : "Henüz link kaydedilmedi."}</div></div>
+    <div class="share stack" style="gap:8px"><b>Dönem durumu</b>
+      ${closed ? `<div class="savings" style="font-size:.9rem">✓ ${YEAR} dönemi ${esc(dTRs(m.kapanis_at))} tarihinde kapatıldı.${pmSummary(m.ozet)}</div><div><button class="btn sm" data-act="pmreopen">Dönemi yeniden aç</button></div>`
+        : `<p class="muted" style="margin:0;font-size:.84rem">Dönem sonunda kapatın: tamamlanan ${fmt(done)} cihazın son damga yılı ${YEAR} olarak işlenir (sonraki muayene ${YEAR + 2}). Tamamlanmayan ${fmt(open)} cihaz isterseniz ${YEAR + 1} listesine “devreden” olarak eklenir.</p>
+        <div><button class="btn warn" data-act="pmclose">${YEAR} dönemini kapat…</button></div>`}</div>
+    ${viewPeriodClose()}`; }
+function pmSummary(oz){ if (!oz || !oz.durum) return ""; const D = oz.durum, lab = k => CAT[k]?.l || k;
+  return ` <span style="display:block;margin-top:4px;font-size:.84rem">${Object.entries(D).map(([k, n]) => `${esc(lab(k))}: <b>${fmt(n)}</b>`).join(" · ")} · son damga yılı işlenen: <b>${fmt(oz.damga_islenen || 0)}</b> · ${YEAR + 1}'e devreden: <b>${fmt(oz.devreden || 0)}</b></span>`; }
+function viewPeriodClose(){ const P = st.pclose; if (!P) return "";
+  const cnt = {}; DEVS_P.filter(o => !o.l.dep).forEach(o => cnt[o.d[8]] = (cnt[o.d[8]] || 0) + 1);
+  const open = (cnt.bekliyor || 0) + (cnt.tekrar || 0) + (cnt.tutanak || 0);
+  return `<div class="mfback" data-act="pcback"><div class="mfdlg card" role="dialog" aria-modal="true" aria-label="Dönemi kapat" style="max-width:560px">
+    <div class="mfhead"><div><div class="eyebrow">Dönem sonu</div><h3 style="margin:2px 0 0">${YEAR} dönemini kapat</h3></div><button class="btn sm" data-act="pcclose" aria-label="Kapat">✕</button></div>
+    <div class="mfbody"><div class="tbl-wrap"><table class="rptbl"><tbody>${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td><span class="st ${k}">${esc(CAT[k]?.l || k)}</span></td><td class="r mono">${fmt(n)}</td></tr>`).join("")}</tbody></table></div>
+      <ul style="margin:0;padding-left:18px;font-size:.9rem;line-height:1.6"><li><b>${fmt(cnt.tamam || 0)}</b> tamamlanan cihazın son damga yılı <b>${YEAR}</b> olarak işlenir; sonraki muayeneleri ${YEAR + 2}.</li>
+        <li>Dönem kapalı işaretlenir; liste görüntülenebilir, gerekirse “yeniden aç” ile açılır.</li></ul>
+      <label style="display:flex;gap:10px;font-size:.92rem;align-items:flex-start"><input type="checkbox" id="pc-devret" style="margin-top:4px;flex:none" ${P.devret ? "checked" : ""}> <span>Tamamlanmayan <b>${fmt(open)}</b> cihazı (bekliyor, tekrar ziyaret, tutanak) ${YEAR + 1} listesine “${YEAR} döneminden devreden” olarak ekle</span></label>
+      <label class="f">Onay için dönem yılını yazın<input id="pc-onay" inputmode="numeric" placeholder="${YEAR}" autocomplete="off"></label></div>
+    <div class="mffoot"><span style="flex:1"></span><button class="btn" data-act="pcclose">İptal</button><button class="btn warn" data-act="pcgo">Dönemi kapat</button></div></div></div>`; }
+
+async function pmImport(){ const m = pmOf(YEAR) || {}, url = (document.getElementById("pm-url")?.value || m.kaynak_url || "").trim();
+  if (!url) { toast("Önce tablo linkini girin"); return; }
+  const kind = "donem"; st.imp = { name: "Bağlı tablo", year: YEAR, kind }; render();
+  let tok = ""; try { tok = (await sb.auth.getSession()).data.session?.access_token || ""; } catch(_){}
+  try {
+    const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/tablo-cek`, { method: "POST", headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY, Authorization: "Bearer " + (tok || CFG.SUPABASE_ANON_KEY) }, body: JSON.stringify({ url }) });
+    if (!r.ok){ let j = null; try { j = await r.json(); } catch(_){}
+      throw new Error(r.status === 404 ? "tablo-cek fonksiyonu Supabase'de yüklü değil (damga-tablo-fonksiyonu.zip)" : (j && (j.error || j.message)) || `HTTP ${r.status}`); }
+    const buf = await r.arrayBuffer(), name = decodeURIComponent(r.headers.get("x-file-name") || "tablo.xlsx");
+    st.imp.name = name + " (bağlı tablo)";
+    const d = await readImportFile(new File([buf], name), YEAR, kind); st.imp.data = d; render();
+    setTimeout(() => $("#imp-" + kind)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    try { await q(sb.from("period_meta").upsert({ donem: YEAR, kaynak_url: url, kaynak_ad: name.slice(0, 120), kaynak_sync_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "donem" })); await pmLoad(true); } catch(_){}
+  } catch(err){ st.imp.err = (/Failed to fetch|NetworkError/i.test(err.message) ? "tablo-cek fonksiyonuna ulaşılamadı (Supabase'de yüklü mü?)" : err.message); render(); setTimeout(() => $("#imp-" + kind)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); } }
+document.addEventListener("input", e => { if (e.target.id === "pm-url") st.pmUrl = e.target.value; });
+document.addEventListener("change", e => { if (e.target.id === "pc-devret" && st.pclose) st.pclose.devret = e.target.checked; });
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return; const a = b.dataset.act;
+  if (a === "pmsave"){ const url = (document.getElementById("pm-url")?.value || "").trim();
+    if (url && !/^https:\/\/([\w-]+\.)*(docs\.google\.com|drive\.google\.com|sharepoint\.com|onedrive\.live\.com|1drv\.ms)\//i.test(url)){ toast("Google E-Tablolar, Google Drive, SharePoint ya da OneDrive linki girin"); return; }
+    try { await q(sb.from("period_meta").upsert({ donem: YEAR, kaynak_url: url, updated_at: new Date().toISOString() }, { onConflict: "donem" })); st.pmUrl = null; await pmLoad(true); render(); toast(url ? "Tablo linki kaydedildi" : "Link kaldırıldı"); }
+    catch(err){ toast("Kaydedilemedi: " + (/period_meta/.test(err.message) ? "supabase/damga-donem-kapat.sql çalıştırılmalı" : err.message)); } }
+  if (a === "pmimport"){ b.disabled = true; b.textContent = "Tablo çekiliyor…"; await pmImport(); }
+  if (a === "pmclose"){ st.pclose = { devret: true }; render(); }
+  if (a === "pcclose" || (a === "pcback" && e.target === b)){ st.pclose = null; render(); }
+  if (a === "pcgo"){ if ((document.getElementById("pc-onay")?.value || "").trim() !== String(YEAR)){ toast(`Onay için ${YEAR} yazın`); return; } b.disabled = true;
+    try { const r = await q(sb.rpc("close_period", { p_donem: YEAR, p_devret: !!st.pclose?.devret })); st.pclose = null; await pmLoad(true); await reloadDevices(); try { st.periods = (await q(sb.rpc("list_periods"))).map(p => ({ y: p.donem, n: p.cihaz })); } catch(_){} render();
+      toast(`${YEAR} kapatıldı · ${fmt(r?.damga_islenen || 0)} cihazın damga yılı işlendi · ${fmt(r?.devreden || 0)} cihaz ${YEAR + 1}'e devretti`); }
+    catch(err){ b.disabled = false; toast("Kapatılamadı: " + (/close_period/.test(err.message) ? "supabase/damga-donem-kapat.sql çalıştırılmalı" : err.message)); } }
+  if (a === "pmreopen"){ if (!confirm(`${YEAR} dönemi yeniden açılsın mı? (Devreden kayıtlar ${YEAR + 1} listesinde kalır.)`)) return;
+    try { await q(sb.rpc("reopen_period", { p_donem: YEAR })); await pmLoad(true); render(); toast("Dönem yeniden açıldı"); } catch(err){ toast("Açılamadı: " + err.message); } }
+  if (a === "donemgo") switchPeriod(String(b.dataset.y));
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && st.pclose){ st.pclose = null; render(); } });
 /* ---------------- boot & giriş ---------------- */
 function showScreen(id){ ["setup","login","loading","app"].forEach(s => { const el = document.getElementById("scr-" + s); if (el) el.hidden = s !== id; }); }
 function loginMsg(m, ok){ const el = $("#lmsg"); if (el){ el.textContent = m || ""; el.className = "lmsg" + (ok ? " ok" : ""); } }
