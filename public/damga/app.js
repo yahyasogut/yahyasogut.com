@@ -1,4 +1,4 @@
-/* Antka Damga Takip · yahyasogut.com/damga · v29 */
+/* Antka Damga Takip · yahyasogut.com/damga · v30 */
 (function(){
 "use strict";
 const CFG = window.DAMGA_CONFIG || {};
@@ -259,8 +259,8 @@ function softRender(){ const a = document.activeElement; if (a && (a.tagName ===
 function render(){
   if (!st.ready) return;
   const tabs = st.isAdmin && st.role === "admin"
-    ? [["ozet","Yönetici Özeti"],["planla","Rota Planla"],["planlar","Planlar & Ekip"],["musteriler","Müşteriler & Cihazlar"],["raporlar","Raporlar"],["veri","Veri & Ayarlar"]]
-    : [["saha","Bugünkü Rotam"],["cihazlar","Cihaz Bul"]];
+    ? [["ozet","Yönetici Özeti"],["planla","Rota Planla"],["harita","Harita"],["planlar","Planlar & Ekip"],["musteriler","Müşteriler & Cihazlar"],["raporlar","Raporlar"],["veri","Veri & Ayarlar"]]
+    : [["saha","Bugünkü Rotam"],["harita","Harita"],["cihazlar","Cihaz Bul"]];
   if (st.view === "cihazlar" && tabs.some(t => t[0] === "musteriler")) st.view = "musteriler";
   if (st.view !== "cihaz" && !(st.view === "fatura" && st.isAdmin) && !tabs.some(t => t[0] === st.view)) st.view = tabs[0][0];
   syncPath();
@@ -270,7 +270,7 @@ function render(){
   $("#who").innerHTML = `${periodPicker()}${groupPicker()}${st.isAdmin ? `<button class="btn sm" data-act="role" title="Görünümü değiştir">${st.role==="admin"?"Saha Görünümü":"Yönetici Görünümü"}</button>` : ""}
     <span class="pill ${st.isAdmin && st.role==="admin"?"admin":""}" title="${esc(st.profile?.email||"")}">${esc(nm.split(" ")[0] || "Hesap")} · ${st.isAdmin ? (st.role==="admin" ? "Yönetici" : "Saha Önizleme") : "Saha"}</span>
     <button class="btn sm" data-act="logout">Çıkış</button>`;
-  const v = { ozet: viewSummary, planla: viewPlanner, planlar: viewPlans, saha: viewField, cihazlar: viewDevices, cihaz: viewDevice, veri: viewData, raporlar: viewReports, musteriler: viewCustomers, fatura: viewFatura }[st.view];
+  const v = { ozet: viewSummary, planla: viewPlanner, planlar: viewPlans, saha: viewField, cihazlar: viewDevices, cihaz: viewDevice, veri: viewData, raporlar: viewReports, musteriler: viewCustomers, fatura: viewFatura, harita: viewMap }[st.view];
   if (!DEVS_P.length && !["veri","musteriler"].includes(st.view)){
     $("#main").innerHTML = st.isAdmin ? viewEmptyPeriod()
       : `<div class="card empty" style="max-width:640px;margin:40px auto">${YEAR} döneminde henüz veri yok. Yöneticiniz dönem listesini yüklediğinde burada görünecek.</div>`;
@@ -279,10 +279,11 @@ function render(){
   $("#main").innerHTML = (st.view === "ozet" ? reqBanner() : "") + periodBanner() + v() + viewHtf() + viewP80() + viewPurge() + viewScan();
   sigRestore();
   if (st.view === "planla") hydratePlanner();
+  if (st.view === "harita") hydrateMap();
 }
 /* ---- sayfa adresleri: /damga/ozet/, /damga/rota-planla/ … (her sekmenin kendi adresi; geri/ileri tuşları çalışır) ---- */
 const BASE_PATH = (() => { try { return new URL(APP_URL).pathname.replace(/\/?$/, "/"); } catch(_){ return "/damga/"; } })();
-const SLUG = { ozet: "ozet", planla: "rota-planla", planlar: "planlar-ekip", cihazlar: "cihazlar", cihaz: "cihazlar", musteriler: "musteriler", raporlar: "raporlar", veri: "veri-ayarlar", saha: "saha", fatura: "fatura" };
+const SLUG = { ozet: "ozet", planla: "rota-planla", planlar: "planlar-ekip", cihazlar: "cihazlar", cihaz: "cihazlar", musteriler: "musteriler", raporlar: "raporlar", veri: "veri-ayarlar", saha: "saha", fatura: "fatura", harita: "harita" };
 function viewFromPath(){ const s = decodeURIComponent(location.pathname.slice(BASE_PATH.length).split("/")[0] || ""); return Object.keys(SLUG).find(v => v !== "cihaz" && SLUG[v] === s) || null; }
 function syncPath(){
   if (!st.ready || !SLUG[st.view] || !history.pushState) return;
@@ -294,7 +295,7 @@ function syncPath(){
 }
 function routeFromPath(){
   const v = viewFromPath(); if (!v) return;
-  if (st.isAdmin || ["saha","cihazlar"].includes(v)){ st.view = st.isAdmin && v === "cihazlar" ? "musteriler" : v; if (st.isAdmin && v === "saha") st.role = "saha"; }
+  if (st.isAdmin || ["saha","cihazlar","harita"].includes(v)){ st.view = st.isAdmin && v === "cihazlar" ? "musteriler" : v; if (st.isAdmin && v === "saha") st.role = "saha"; }
   if (v === "fatura"){ st.fk = new URLSearchParams(location.search).get("not") || ""; }
 }
 window.addEventListener("popstate", () => { if (!st.ready) return; st._pop = true; routeFromPath(); if (!viewFromPath()) st.view = st.isAdmin && st.role === "admin" ? "ozet" : "saha"; render(); st._pop = false; });
@@ -638,11 +639,11 @@ function mapSVG(routes, scs){
 
 
 let gmap = null, gmarkers = [];
-const MCOL = { bekliyor: "#B98000", tekrar: "#D35B22", tutanak: "#11807A", sel: "#D71920" };
+const MCOL = { bekliyor: "#D71920", tekrar: "#D71920", tutanak: "#D71920", sel: "#1F2A5A" };
 async function renderPoolMap(list, sel){
   const box = $("#pool");
   if (!CFG.GOOGLE_MAPS_KEY){ box.innerHTML = `<div class="empty">Harita için config.js dosyasına Google Maps anahtarı eklenmeli.</div>`; return; }
-  if (!box.querySelector("#gmap")) box.innerHTML = `<div id="gmap" class="gmap"></div><div class="legend" style="padding:8px 16px 12px"><span style="--c:${MCOL.bekliyor}">Bekliyor</span><span style="--c:${MCOL.tekrar}">Tekrar ziyaret</span><span style="--c:${MCOL.tutanak}">Tutanak</span><span style="--c:${MCOL.sel}">Rotada</span><span class="muted">≈ soluk nokta = yaklaşık konum</span><button class="btn sm" data-act="mapfull" style="margin-left:auto">⤢ Büyük haritada aç</button></div>`;
+  if (!box.querySelector("#gmap")) box.innerHTML = `<div id="gmap" class="gmap"></div><div class="legend" style="padding:8px 16px 12px"><span style="--c:${MCOL.bekliyor}">Bekleyen (bekliyor · tekrar · tutanak)</span><span style="--c:${MCOL.sel}">Rotaya seçili</span><button class="link" data-act="view" data-v="harita" style="font-size:.8rem">Tüm durumlar: Harita ↗</button><span class="muted">≈ soluk nokta = yaklaşık konum</span><button class="btn sm" data-act="mapfull" style="margin-left:auto">⤢ Büyük haritada aç</button></div>`;
   let maps; try { maps = await loadGoogle(); } catch(e){ box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   const el = $("#gmap"); if (!el) return;
   if (!gmap || gmap.getDiv() !== el) gmap = new maps.Map(el, { center: { lat: DEPOT.lat, lng: DEPOT.lng }, zoom: 11, mapTypeControl: false, streetViewControl: false, fullscreenControl: false });
@@ -1748,7 +1749,10 @@ function viewData(){
     <div class="row"><button class="btn" data-act="assignqr" ${noQR?"":"disabled"}>${noQR ? `${fmt(noQR)} cihaza QR numarası ver` : "Tüm cihazların QR numarası var"}</button><button class="btn" data-act="view" data-v="musteriler">Etiket basmak için Cihazlar & QR</button></div>
   </div>
   <div class="card pad stack" style="gap:6px"><h3>Kurulum durumu</h3>
-    <div class="row" style="gap:16px;font-size:.9rem"><span class="st tamam">Supabase bağlı</span><span class="st ${CFG.GOOGLE_MAPS_KEY?"tamam":"tekrar"}">Google Maps ${CFG.GOOGLE_MAPS_KEY?"tanımlı":"tanımlı değil"}</span><span class="st ${window.qrcode?"tamam":"tekrar"}">QR kütüphanesi ${window.qrcode?"yüklü":"yüklenemedi"}</span></div>
+    <div class="row" style="gap:16px;font-size:.9rem"><span class="st tamam">Supabase bağlı</span><span class="st ${CFG.GOOGLE_MAPS_KEY?"tamam":"tekrar"}">Google Maps ${CFG.GOOGLE_MAPS_KEY?"tanımlı":"tanımlı değil"}</span><span class="st ${window.qrcode?"tamam":"tekrar"}">QR kütüphanesi ${window.qrcode?"yüklü":"yüklenemedi"}</span>
+      ${pmOf(YEAR)?.kaynak_url ? `<span class="st ${pmOf(YEAR).kaynak_sync_at ? "tamam" : "bekliyor"}">${pmSrc(pmOf(YEAR).kaynak_url)} · ${YEAR} ${pmOf(YEAR).kaynak_sync_at ? "bağlı · son çekim " + esc(dTRs(pmOf(YEAR).kaynak_sync_at)) : "linki kayıtlı · çekilmedi"}</span>` : `<span class="st tekrar">${YEAR} bağlı tablo yok</span>`}
+      ${st.fnTablo ? `<span class="st ${(FN_TXT[st.fnTablo] || ["tekrar"])[0]}">${esc((FN_TXT[st.fnTablo] || [, "tablo-cek hata (" + st.fnTablo.replace("hata:", "HTTP ") + ")"])[1])}</span>` : ""}</div>
+    <div class="row" style="gap:8px"><button class="btn sm" data-act="pmping">Tablo bağlantısını test et</button>${pmOf(YEAR)?.kaynak_url && !pmClosed(YEAR) ? `<button class="btn sm primary" data-act="pmimport">${YEAR} listesini ${pmSrc(pmOf(YEAR).kaynak_url).split(" ")[0]}'dan içe aktar</button>` : ""}</div>
     <div class="muted" style="font-size:.84rem">Panel: <span class="mono">${esc(APP_URL)}</span> · Atölye: ${esc(DEPOT.a)}</div>
   </div></div>`;
 }
@@ -3475,6 +3479,7 @@ function viewPeriodExtra(){
       <p class="muted" style="margin:0;font-size:.84rem">Dönem listesini tuttuğunuz Google E-Tablolar ya da SharePoint/OneDrive Excel dosyasının paylaşım linkini kaydedin. “Tablodan içe aktar” dosyayı çeker ve normal dönem içe aktarımındaki önizlemeyi açar (sistemde olan cihazlar eşleşir, yeniler eklenir). Tablo “Bağlantıya sahip herkes görüntüleyebilir” olarak paylaşılmalı.</p>
       <div class="row" style="gap:8px"><input id="pm-url" type="url" value="${esc(url)}" placeholder="https://docs.google.com/spreadsheets/d/… ya da https://…sharepoint.com/…" style="flex:1 1 320px" ${closed ? "disabled" : ""}>
         <button class="btn sm" data-act="pmsave" ${closed ? "disabled" : ""}>Linki kaydet</button><button class="btn sm primary" data-act="pmimport" ${closed || !(m.kaynak_url || url) ? "disabled" : ""}>Tablodan içe aktar</button></div>
+      ${pmConnChip(m)}
       <div class="muted" style="font-size:.78rem">${m.kaynak_url ? `Kayıtlı link: <a href="${esc(m.kaynak_url)}" target="_blank" rel="noopener">tabloyu aç ↗</a>${m.kaynak_sync_at ? ` · son çekim ${esc(dTRs(m.kaynak_sync_at))}${m.kaynak_ad ? ` (${esc(m.kaynak_ad)})` : ""}` : ""}` : "Henüz link kaydedilmedi."}</div></div>
     <div class="share stack" style="gap:8px"><b>Dönem durumu</b>
       ${closed ? `<div class="savings" style="font-size:.9rem">✓ ${YEAR} dönemi ${esc(dTRs(m.kapanis_at))} tarihinde kapatıldı.${pmSummary(m.ozet)}</div><div><button class="btn sm" data-act="pmreopen">Dönemi yeniden aç</button></div>`
@@ -3487,6 +3492,19 @@ const devirItems = () => DEVS_P.filter(o => o.d[24] && new RegExp("^" + (YEAR - 
 function devirCleanup(){ const L = devirItems(); if (!L.length || pmClosed(YEAR)) return "";
   return `<div class="warnbox row" style="justify-content:space-between;gap:8px"><span><b>${fmt(L.length)}</b> cihaz ${YEAR} listesine ${YEAR - 1} döneminden “devreden” olarak eklenmiş. ${YEAR} listesini bağlı tablodan yürütüyorsanız bunları kaldırın (cihaz kayıtları silinmez; tabloda olanlar içe aktarımda yeniden eşleşir).</span>
     <button class="btn sm warn" data-act="devirclean">Devreden ${fmt(L.length)} kaydı kaldır</button></div>`; }
+const pmSrc = u => /google\.com/i.test(u || "") ? "Google E-Tablolar" : /sharepoint|onedrive|1drv/i.test(u || "") ? "SharePoint / OneDrive" : "Tablo";
+function pmConnChip(m){ if (!m || !m.kaynak_url) return `<div class="row" style="gap:8px"><span class="st tekrar">Bağlı tablo yok</span></div>`;
+  return `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="st ${m.kaynak_sync_at ? "tamam" : "bekliyor"}">${m.kaynak_sync_at ? "✓ Bağlandı · veri çekildi" : "Link kayıtlı · henüz çekilmedi"}</span><b style="font-size:.86rem">${pmSrc(m.kaynak_url)}</b>
+    ${m.kaynak_sync_at ? `<span class="muted" style="font-size:.82rem">Son çekim ${esc(dTRs(m.kaynak_sync_at))}${m.kaynak_ad ? ` · ${esc(m.kaynak_ad)}` : ""}</span>` : ""}</div>`; }
+// tablo-cek fonksiyonu yoksa: herkese açık Google tablosunun ilgili sekmesi tarayıcıdan CSV olarak denenir (tek sekme)
+async function pmDirectGoogle(url){ const m = url.match(/\/spreadsheets\/d\/([\w-]{20,})/); if (!m) return null; const gid = (url.match(/[#&?]gid=(\d+)/) || [])[1] || "0";
+  for (const u of [`https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}`, `https://docs.google.com/spreadsheets/d/${m[1]}/gviz/tq?tqx=out:csv&gid=${gid}`]){
+    try { const r = await fetch(u, { credentials: "omit" }); if (!r.ok) continue; const txt = await r.text(); if (!txt || /^\s*</.test(txt)) continue; return txt; } catch(_){} }
+  return null; }
+async function pmPing(){ st.fnTablo = "test"; render(); let tok = ""; try { tok = (await sb.auth.getSession()).data.session?.access_token || ""; } catch(_){}
+  try { const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/tablo-cek`, { method: "POST", headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY, Authorization: "Bearer " + (tok || CFG.SUPABASE_ANON_KEY) }, body: JSON.stringify({ ping: true }) });
+    st.fnTablo = r.ok ? "ok" : r.status === 403 ? "yetki" : "hata:" + r.status; } catch(_){ st.fnTablo = "yok"; } render(); }
+const FN_TXT = { ok: ["tamam", "Tablo fonksiyonu çalışıyor"], yok: ["tekrar", "tablo-cek'e ulaşılamadı: yüklü değil ya da Verify JWT açık"], yetki: ["tekrar", "tablo-cek: yönetici yetkisi reddedildi"], test: ["bekliyor", "Test ediliyor…"] };
 function pmSummary(oz){ if (!oz || !oz.durum) return ""; const D = oz.durum, lab = k => CAT[k]?.l || k;
   return ` <span style="display:block;margin-top:4px;font-size:.84rem">${Object.entries(D).map(([k, n]) => `${esc(lab(k))}: <b>${fmt(n)}</b>`).join(" · ")} · son damga yılı işlenen: <b>${fmt(oz.damga_islenen || 0)}</b> · ${YEAR + 1}'e devreden: <b>${fmt(oz.devreden || 0)}</b></span>`; }
 function viewPeriodClose(){ const P = st.pclose; if (!P) return "";
@@ -3514,8 +3532,15 @@ async function pmImport(){ const m = pmOf(YEAR) || {}, url = (document.getElemen
     st.imp.name = name + " (bağlı tablo)";
     const d = await readImportFile(new File([buf], name), YEAR, kind); st.imp.data = d; render();
     setTimeout(() => $("#imp-" + kind)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
-    try { await q(sb.from("period_meta").upsert({ donem: YEAR, kaynak_url: url, kaynak_ad: name.slice(0, 120), kaynak_sync_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "donem" })); await pmLoad(true); } catch(_){}
-  } catch(err){ st.imp.err = (/Failed to fetch|NetworkError/i.test(err.message) ? "tablo-cek fonksiyonuna ulaşılamadı (Supabase'de yüklü mü?)" : err.message); render(); setTimeout(() => $("#imp-" + kind)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); } }
+    try { await q(sb.from("period_meta").upsert({ donem: YEAR, kaynak_url: url, kaynak_ad: `${name} · ${fmt(d.rows || 0)} satır`.slice(0, 120), kaynak_sync_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "donem" })); await pmLoad(true); } catch(_){}
+  } catch(err){
+    const net = /Failed to fetch|NetworkError|Load failed|yüklü değil/i.test(err.message);
+    if (net && /docs\.google\.com/.test(url)){ const csv = await pmDirectGoogle(url);
+      if (csv){ try { const d = await readImportFile(new File([csv], "google-tablo.csv"), YEAR, kind); st.imp.name = "Google E-Tablolar (doğrudan · yalnızca linkteki sekme)"; st.imp.data = d; st.imp.err = "";
+          try { await q(sb.from("period_meta").upsert({ donem: YEAR, kaynak_url: url, kaynak_ad: `doğrudan CSV · ${d.rows} satır`, kaynak_sync_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "donem" })); await pmLoad(true); } catch(_){}
+          render(); setTimeout(() => $("#imp-" + kind)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); return; } catch(_){} } }
+    st.imp.err = net ? "Tablo çekilemedi. Supabase → Edge Functions'ta “tablo-cek” fonksiyonu yüklü olmalı ve Details sekmesinde “Verify JWT” KAPALI olmalı. Ayrıca tablo “Bağlantıya sahip olan herkes · Görüntüleyen” olarak paylaşılmalı. Veri & Ayarlar → Kurulum durumu → “Tablo bağlantısını test et” ile kontrol edin." : err.message;
+    render(); setTimeout(() => $("#imp-" + kind)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); } }
 document.addEventListener("input", e => { if (e.target.id === "pm-url") st.pmUrl = e.target.value; });
 document.addEventListener("change", e => { if (e.target.id === "pc-devret" && st.pclose) st.pclose.devret = e.target.checked; });
 document.addEventListener("click", async e => {
@@ -3528,6 +3553,7 @@ document.addEventListener("click", async e => {
     try { const ids = L.map(o => o.d[24]); for (let i = 0; i < ids.length; i += 200) await q(sb.from("period_items").delete().in("id", ids.slice(i, i + 200)));
       await reloadDevices(); render(); toast(`${ids.length} devreden kayıt ${YEAR} listesinden kaldırıldı`); }
     catch(err){ b.disabled = false; toast("Kaldırılamadı: " + err.message); } }
+  if (a === "pmping") pmPing();
   if (a === "pmimport"){ b.disabled = true; b.textContent = "Tablo çekiliyor…"; await pmImport(); }
   if (a === "pmclose"){ st.pclose = { devret: false }; render(); }
   if (a === "pcclose" || (a === "pcback" && e.target === b)){ st.pclose = null; render(); }
@@ -3540,6 +3566,125 @@ document.addEventListener("click", async e => {
   if (a === "donemgo") switchPeriod(String(b.dataset.y));
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && st.pclose){ st.pclose = null; render(); } });
+/* ---------------- Durum haritası (yönetici + saha): Antalya ilçe sınırları, renkli konumlar, konum doğrulama, sahadan durak seçme ---------------- */
+// Renkler: yeşil = tamamlandı · kırmızı = bekleyen (bekliyor / tekrar / tutanak) · turuncu = cihaz yok · gri = kapsam dışı / başkası
+const HCOL = { yesil: "#1C8A57", kirmizi: "#D71920", turuncu: "#E8790C", gri: "#8A8CA6" };
+const HLAB = { yesil: "Tamamlandı", kirmizi: "Bekliyor", turuncu: "Cihaz yok", gri: "Kapsam dışı" };
+let hDoneKey = null, hDone = new Set();
+function hDoneSet(){ const k = Object.keys(st.results).length + ":" + Object.values(st.results).reduce((s, r) => s + (r.done?.length || 0), 0); if (k !== hDoneKey){ hDoneKey = k; hDone = new Set(Object.values(st.results).flatMap(r => r.done || [])); } return hDone; }
+const hEff = d => hDoneSet().has(d[0]) ? "tamam" : d[8];
+function hCat(l){ const ds = l.d.map(hEff); if (!ds.length) return "gri";
+  if (ds.some(s => ["bekliyor","tekrar","tutanak"].includes(s))) return "kirmizi"; if (ds.includes("cihazyok")) return "turuncu"; if (ds.every(s => s === "tamam" || ["kapsamdisi","baskasi"].includes(s)) && ds.includes("tamam")) return "yesil"; return "gri"; }
+
+/* ---- konum doğrulama: nokta Antalya'nın ve kayıtlı ilçesinin sınırı içinde mi (sadeleştirilmiş sınırlar için ~1,5 km tolerans) ---- */
+const H_TOL = 1.5;
+function hInRing(x, y, r){ let ins = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++){ const [xi, yi] = r[i], [xj, yj] = r[j]; if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins; } return ins; }
+function hInPoly(x, y, polys){ return polys.some(p => hInRing(x, y, p[0]) && !p.slice(1).some(h => hInRing(x, y, h))); }
+function hDistKm(x, y, polys){ const kx = 111.32 * Math.cos(y * Math.PI / 180), ky = 110.57; let best = 1e9;
+  polys.forEach(p => p.forEach(r => { for (let i = 0, j = r.length - 1; i < r.length; j = i++){ const ax = (r[j][0] - x) * kx, ay = (r[j][1] - y) * ky, bx = (r[i][0] - x) * kx, by = (r[i][1] - y) * ky;
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / ((dx * dx + dy * dy) || 1))); best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy)); } })); return best; }
+const hGeoCache = new Map();
+function hGeo(l){ const B = window.ANTALYA_ILCE; if (!B || l.dep) return { ok: true };
+  const key = l.lat + "," + l.lng + "," + l.i + "," + l.il; if (hGeoCache.has(key)) return hGeoCache.get(key);
+  let r = { ok: true };
+  if (TRU(l.il || "ANTALYA") !== "ANTALYA") r = { ok: true, skip: 1 };
+  else { const x = l.lng, y = l.lat, hit = Object.keys(B).find(n => hInPoly(x, y, B[n]));
+    if (!hit){ const near = Object.keys(B).map(n => [n, hDistKm(x, y, B[n])]).sort((a, b) => a[1] - b[1])[0];
+      r = near && near[1] <= H_TOL ? { ok: true, ilce: near[0] } : { ok: false, why: `Konum Antalya il sınırı dışında (en yakın ilçe ${titleTR(near?.[0] || "")}, ~${Math.round(near?.[1] || 0)} km)` }; }
+    else if (l.i && B[l.i] && hit !== l.i && hDistKm(x, y, B[l.i]) > H_TOL) r = { ok: false, ilce: hit, why: `Konum ${titleTR(hit)} ilçesinde; kayıtta ${titleTR(l.i)} yazıyor` };
+    else r = { ok: true, ilce: hit }; }
+  hGeoCache.set(key, r); return r; }
+
+/* ---- görünüm ---- */
+function hList(){ const H = st.hm = st.hm || { cat: [], ilce: "", odd: false, mine: false };
+  const mine = new Set(st.view === "harita" && !(st.isAdmin && st.role === "admin") ? (st.plans.find(p => p.id === st.fieldPlan)?.stops || []).map(s => s.k) : []);
+  return LOCS.filter(l => !l.dep && l.d.length).filter(l => (!H.ilce || l.i === H.ilce) && (!H.cat.length || H.cat.includes(hCat(l))) && (!H.odd || (l.p === "ok" && !hGeo(l).ok)) && (!H.mine || mine.has(l.k))); }
+function viewMap(){
+  const H = st.hm = st.hm || { cat: [], ilce: "", odd: false, mine: false }, adm = st.isAdmin && st.role === "admin";
+  const all = LOCS.filter(l => !l.dep && l.d.length), cnt = { yesil: 0, kirmizi: 0, turuncu: 0, gri: 0 }; all.forEach(l => cnt[hCat(l)]++);
+  const odd = all.filter(l => l.p === "ok" && !hGeo(l).ok).length, approx = all.filter(l => l.p !== "ok").length, list = hList();
+  const ilceler = [...new Set(all.map(l => l.i))].filter(Boolean).sort((a, b) => a.localeCompare(b, "tr"));
+  if (!adm && !st.fieldPlan){ const ps = myPlans(); if (ps.length) st.fieldPlan = (ps.find(p => p.date >= todayISO()) || ps[ps.length - 1]).id; }
+  return `<div class="stack" style="max-width:1240px;margin:0 auto">
+    <div class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="eyebrow">${YEAR} dönemi · Antalya</div><h2>Durum Haritası</h2>
+      <p class="muted" style="margin:4px 0 0;font-size:.9rem">${adm ? "Konumlar damga durumuna göre renklenir; saha “tamamlandı” işaretleyince nokta yeşile döner. Konumlar Antalya ilçe sınırlarıyla doğrulanır." : "Haritadan bir noktaya dokunun; bekleyen (kırmızı) müşteriyi rotanıza ekleyip damga işlemini yapın."}</p></div>
+      <div class="legend">${Object.entries(HLAB).map(([k, lab]) => `<span style="--c:${HCOL[k]}">${lab}</span>`).join("")}</div></div>
+    <div class="card pad stack" style="gap:10px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">${Object.entries(HLAB).map(([k, lab]) => `<button class="chip" data-act="hmcat" data-v="${k}" aria-pressed="${H.cat.includes(k)}" style="--c:${HCOL[k]}"><span class="dot" style="background:${HCOL[k]}"></span>${lab} · ${fmt(cnt[k])}</button>`).join("")}
+        <select id="hm-ilce" aria-label="İlçe" style="flex:0 1 180px"><option value="">Tüm ilçeler</option>${ilceler.map(i => `<option value="${esc(i)}" ${H.ilce === i ? "selected" : ""}>${esc(titleTR(i))}</option>`).join("")}</select>
+        <button class="chip" data-act="hmodd" aria-pressed="${H.odd}" ${odd ? "" : "disabled"}>⚠ Konumu şüpheli · ${fmt(odd)}</button>
+        ${adm ? "" : `<button class="chip" data-act="hmmine" aria-pressed="${H.mine}">Yalnızca rotamdakiler</button>`}
+        <span class="muted" style="font-size:.8rem;margin-left:auto">${fmt(list.length)} konum gösteriliyor${approx ? ` · ${fmt(approx)} konum yaklaşık (soluk)` : ""}</span></div>
+      <div id="hmap" class="gmap hmap"></div>
+      <div id="hminfo">${hInfo()}</div>
+      <div class="muted" style="font-size:.74rem">İlçe sınırları: geoBoundaries (CC BY 4.0), sadeleştirilmiş. Sınıra ~1,5 km yakın noktalar geçerli sayılır.</div></div>
+    ${adm && odd ? viewOddList() : ""}</div>`; }
+function viewOddList(){ const L = LOCS.filter(l => !l.dep && l.d.length && l.p === "ok" && !hGeo(l).ok);
+  return `<div class="card pad stack" style="gap:8px"><h3 style="margin:0">Konumu Şüpheli Lokasyonlar (${fmt(L.length)})</h3>
+    <p class="muted" style="margin:0;font-size:.86rem">Koordinatı kayıtlı ilçenin ya da Antalya'nın dışına düşen adresler. Haritada siyah çerçeveyle gösterilir. Adresi ya da ilçeyi düzeltin veya saha ekibinden “📍 Konumu güncelle” isteyin.</p>
+    <div class="tbl-wrap"><table class="rptbl"><thead><tr><th>Lok.</th><th>Firma</th><th>Kayıtlı ilçe</th><th>Sorun</th><th></th></tr></thead><tbody>
+    ${L.slice(0, 200).map(l => `<tr><td class="mono">${lno(l)}</td><td>${esc(titleTR(l.n))}<div class="muted" style="font-size:.76rem">${esc(titleTR(l.a))}</div></td><td>${esc(titleTR(l.i))}</td><td style="font-size:.84rem">${esc(hGeo(l).why || "")}</td>
+      <td style="white-space:nowrap"><button class="link" data-act="hmgo" data-k="${esc(l.k)}">Haritada</button> · <a class="link" href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}" target="_blank" rel="noopener">Google ↗</a></td></tr>`).join("")}</tbody></table></div></div>`; }
+function hInfo(){ const l = BY[st.hmSel]; if (!l) return `<div class="muted" style="font-size:.88rem;padding:4px 0">Ayrıntı için haritada bir noktaya dokunun.</div>`;
+  const adm = st.isAdmin && st.role === "admin", c = hCat(l), g = hGeo(l), mp = st.plans.find(p => p.id === st.fieldPlan), inMine = mp?.stops.find(s => s.k === l.k), res = mp && st.results[mp.id + "__" + l.k];
+  const otherPlans = st.plans.filter(p => p.stops.some(s => s.k === l.k));
+  return `<div class="share stack" style="gap:8px;border-left:5px solid ${HCOL[c]}"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div style="min-width:0"><b>${esc(titleTR(l.n))}</b> <span class="st" style="background:${HCOL[c]}22;color:${HCOL[c]}">${HLAB[c]}</span>
+      <div class="muted" style="font-size:.84rem">${esc(titleTR(l.a))} · ${esc(titleTR(l.i))}${l.t ? ` · <a class="tel" href="tel:${esc(l.t.replace(/\s/g, ""))}">${esc(l.t)}</a>` : ""}</div>
+      ${l.p !== "ok" ? `<div class="muted" style="font-size:.8rem">Konum yaklaşık (ilçe/mahalle merkezi).</div>` : !g.ok ? `<div class="warnbox" style="font-size:.82rem;margin-top:4px">⚠ ${esc(g.why)}</div>` : ""}</div>
+      <button class="btn sm" data-act="hmclose" aria-label="Kapat">✕</button></div>
+    <div class="stack" style="gap:4px">${l.d.map(d => { const s = hEff(d); return `<div class="row" style="gap:8px;font-size:.86rem"><span class="st ${s}">${esc(CAT[s]?.l || s)}</span><span>${esc(d[2] || "—")} ${esc(d[3] || "")}</span><span class="mono muted">S/N ${esc(d[4] || "—")}</span><button class="link" data-act="dev" data-c="${d[11]}" style="font-size:.8rem">Kart</button></div>`; }).join("")}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="${gmapsDir(destOf(l))}" target="_blank" rel="noopener">Yol tarifi ↗</a>
+      ${adm ? `<button class="btn sm primary" data-act="hmplan" data-k="${esc(l.k)}">Rota planlamada seç</button>${otherPlans.length ? `<span class="muted" style="font-size:.8rem">Planlarda: ${otherPlans.slice(0, 3).map(p => `${dTR(p.date)} · ${esc(personName(p))}`).join(", ")}</span>` : ""}`
+        : inMine ? `<button class="btn sm primary" data-act="hmopen" data-k="${esc(l.k)}">Durağı aç · işlem yap</button>${inMine.self && !res ? `<button class="btn sm" data-act="hmrm" data-k="${esc(l.k)}">Rotamdan çıkar</button>` : ""}`
+        : c === "kirmizi" ? `<button class="btn sm primary" data-act="hmadd" data-k="${esc(l.k)}">Rotama ekle</button>` : `<span class="muted" style="font-size:.82rem">${c === "yesil" ? "Bu müşterinin damgası tamamlandı." : "Bekleyen cihaz yok."}</span>`}
+      ${!adm ? `<button class="btn sm" data-act="gpsgeo" data-k="${esc(l.k)}">📍 Konumu güncelle</button>` : ""}</div></div>`; }
+
+/* ---- harita çizimi: Google Maps (anahtar varsa) · yoksa SVG ---- */
+let hmap = null, hmarks = [], hpolys = [];
+async function hydrateMap(){ const el = $("#hmap"); if (!el) return; const list = hList();
+  if (!CFG.GOOGLE_MAPS_KEY){ el.innerHTML = hSvg(list); return; }
+  let maps; try { maps = await loadGoogle(); } catch(e){ el.innerHTML = hSvg(list); return; }
+  if (!document.body.contains(el)) return;
+  const v = st.hmView; hmap = new maps.Map(el, { center: v?.c || { lat: 36.95, lng: 30.9 }, zoom: v?.z || 9, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false, gestureHandling: "greedy" });
+  hmap.addListener("idle", () => { const c = hmap.getCenter(); st.hmView = { c: { lat: c.lat(), lng: c.lng() }, z: hmap.getZoom() }; });
+  hpolys = []; const B = window.ANTALYA_ILCE || {};
+  Object.entries(B).forEach(([n, polys]) => polys.forEach(p => hpolys.push(new maps.Polygon({ map: hmap, paths: p.map(r => r.map(([x, y]) => ({ lat: y, lng: x }))), strokeColor: st.hm.ilce === n ? "#D71920" : "#5C5F82", strokeOpacity: .7, strokeWeight: st.hm.ilce === n ? 2.5 : 1, fillColor: "#5C5F82", fillOpacity: st.hm.ilce && st.hm.ilce !== n ? .12 : .03, clickable: false }))));
+  hmarks = []; const bounds = new maps.LatLngBounds(); let nb = 0;
+  list.forEach(l => { const c = hCat(l), g = hGeo(l), on = st.hmSel === l.k;
+    const m = new maps.Marker({ map: hmap, position: { lat: l.lat, lng: l.lng }, title: `${titleTR(l.n)} · ${HLAB[c]}${!g.ok ? " · konum şüpheli" : ""}`, zIndex: on ? 900 : c === "kirmizi" ? 300 : 200,
+      icon: { path: maps.SymbolPath.CIRCLE, scale: on ? 12 : 8, fillColor: HCOL[c], fillOpacity: l.p === "ok" ? 1 : .55, strokeColor: !g.ok && l.p === "ok" ? "#000" : "#fff", strokeWeight: !g.ok && l.p === "ok" ? 3.5 : on ? 3 : 1.5 } });
+    m.addListener("click", () => hSelect(l.k)); m.__k = l.k; hmarks.push(m); bounds.extend(m.getPosition()); nb++; });
+  if (nb && !v){ hmap.fitBounds(bounds, 40); } }
+function hSelect(k){ st.hmSel = k; const box = $("#hminfo"); if (box) box.innerHTML = hInfo();
+  if (window.google?.maps && hmap){ hmarks.forEach(m => { const on = m.__k === k, ic = m.getIcon(); m.setIcon({ ...ic, scale: on ? 12 : 8 }); m.setZIndex(on ? 900 : 200); }); const l = BY[k]; if (l) hmap.panTo({ lat: l.lat, lng: l.lng }); }
+  else { const el = $("#hmap"); if (el) el.innerHTML = hSvg(hList()); } }
+function hSvg(list){ const B = window.ANTALYA_ILCE || {}, W = 1000, H = 560, kx = Math.cos(36.8 * Math.PI / 180);
+  let x0 = 29.2, x1 = 32.65, y0 = 35.95, y1 = 37.65;
+  if (st.hm.ilce && B[st.hm.ilce]){ const cs = B[st.hm.ilce].flat(2); x0 = Math.min(...cs.map(c => c[0])) - .03; x1 = Math.max(...cs.map(c => c[0])) + .03; y0 = Math.min(...cs.map(c => c[1])) - .03; y1 = Math.max(...cs.map(c => c[1])) + .03; }
+  const s = Math.min(W / ((x1 - x0) * kx), H / (y1 - y0)), P = (x, y) => [((x - x0) * kx * s).toFixed(1), (H - (y - y0) * s).toFixed(1)];
+  const paths = Object.entries(B).map(([n, polys]) => `<path d="${polys.map(p => p.map(r => "M" + r.map(([x, y]) => P(x, y).join(" ")).join("L") + "Z").join("")).join("")}" fill="${st.hm.ilce === n ? "var(--brand-soft,#eee)" : "var(--surface)"}" stroke="var(--line)" stroke-width="1"><title>${esc(titleTR(n))}</title></path>`).join("");
+  const labs = Object.entries(ILCE_C).filter(([n]) => B[n]).map(([n, [la, lo]]) => { const [x, y] = P(lo, la); return `<text x="${x}" y="${y}" text-anchor="middle" font-size="11" fill="var(--muted)" opacity=".7">${esc(titleTR(n))}</text>`; }).join("");
+  const dots = list.map(l => { const [x, y] = P(l.lng, l.lat), c = hCat(l), g = hGeo(l), on = st.hmSel === l.k; return `<circle cx="${x}" cy="${y}" r="${on ? 8 : 5}" fill="${HCOL[c]}" fill-opacity="${l.p === "ok" ? 1 : .55}" stroke="${!g.ok && l.p === "ok" ? "#000" : "#fff"}" stroke-width="${!g.ok && l.p === "ok" ? 2.5 : 1.2}" data-act="hmsel" data-k="${esc(l.k)}" style="cursor:pointer"><title>${esc(titleTR(l.n))} · ${HLAB[c]}</title></circle>`; }).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:100%;background:var(--sunk)" role="img" aria-label="Antalya durum haritası">${paths}${labs}${dots}</svg>`; }
+
+document.addEventListener("change", e => { if (e.target.id === "hm-ilce"){ st.hm.ilce = e.target.value; st.hmView = null; render(); } });
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return; const a = b.dataset.act;
+  if (a === "hmcat"){ const v = b.dataset.v; st.hm.cat = st.hm.cat.includes(v) ? st.hm.cat.filter(x => x !== v) : [...st.hm.cat, v]; render(); }
+  if (a === "hmodd"){ st.hm.odd = !st.hm.odd; st.hmView = null; render(); }
+  if (a === "hmmine"){ st.hm.mine = !st.hm.mine; st.hmView = null; render(); }
+  if (a === "hmsel") hSelect(b.dataset.k);
+  if (a === "hmclose"){ st.hmSel = null; const box = $("#hminfo"); if (box) box.innerHTML = hInfo(); }
+  if (a === "hmgo"){ const l = BY[b.dataset.k]; st.hmSel = b.dataset.k; st.hmView = l ? { c: { lat: l.lat, lng: l.lng }, z: 15 } : null; render(); window.scrollTo(0, 0); }
+  if (a === "hmplan"){ const k = b.dataset.k; st.view = "planla"; render(); setTimeout(() => { try { pickLoc(k, true); hydratePlanner(); } catch(_){} toast("Müşteri rota seçimine eklendi"); }, 60); }
+  if (a === "hmopen"){ st.view = "saha"; st.open = b.dataset.k; render(); setTimeout(() => document.querySelector(".stop .stop-b")?.closest(".stop")?.scrollIntoView({ block: "start" }), 80); }
+  if (a === "hmadd"){ b.disabled = true; b.textContent = "Ekleniyor…";
+    try { const pid = await q(sb.rpc("field_add_stop", { p_business: b.dataset.k, p_plan: st.fieldPlan && st.plans.find(p => p.id === st.fieldPlan && p.date === todayISO()) ? st.fieldPlan : null }));
+      await loadDynamic(); st.fieldPlan = pid || st.fieldPlan; const box = $("#hminfo"); if (box) box.innerHTML = hInfo(); toast("Müşteri bugünkü rotanıza eklendi"); }
+    catch(err){ b.disabled = false; b.textContent = "Rotama ekle"; toast("Eklenemedi: " + (/field_add_stop/.test(err.message) ? "supabase/damga-saha-harita.sql çalıştırılmalı" : err.message)); } }
+  if (a === "hmrm"){ if (!confirm("Bu durak rotanızdan çıkarılsın mı?")) return;
+    try { await q(sb.rpc("field_remove_stop", { p_plan: st.fieldPlan, p_business: b.dataset.k })); await loadDynamic(); const box = $("#hminfo"); if (box) box.innerHTML = hInfo(); toast("Durak çıkarıldı"); } catch(err){ toast("Çıkarılamadı: " + err.message); } }
+});
 /* ---------------- boot & giriş ---------------- */
 function showScreen(id){ ["setup","login","loading","app"].forEach(s => { const el = document.getElementById("scr-" + s); if (el) el.hidden = s !== id; }); }
 function loginMsg(m, ok){ const el = $("#lmsg"); if (el){ el.textContent = m || ""; el.className = "lmsg" + (ok ? " ok" : ""); } }
