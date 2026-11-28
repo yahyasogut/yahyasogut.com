@@ -1,4 +1,4 @@
-/* Antka Damga Takip · yahyasogut.com/damga · v32 */
+/* Antka Damga Takip · yahyasogut.com/damga · v33 */
 (function(){
 "use strict";
 const CFG = window.DAMGA_CONFIG || {};
@@ -27,7 +27,8 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JS
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} };
 const TEAM_C = ["var(--brand)","var(--retry)","var(--tut)","var(--wait)","var(--ok)"];
 const NOW_Y = new Date().getFullYear();
-let YEAR = (() => { const y = +lsGet("damga.donem", 0); return y >= 2020 && y <= 2100 ? y : NOW_Y; })();   // seçili dönem
+const ssGet = k => { try { return sessionStorage.getItem(k); } catch(_){ return null; } }, ssSet = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch(_){} };
+let YEAR = NOW_Y;   // seçili dönem: girişte herkes için tanımlı "aktif dönem"le açılır (startYear); yönetici oturum içinde başka yıla bakabilir
 
 /* ---------------- Supabase ---------------- */
 const configured = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase);
@@ -150,7 +151,7 @@ async function loadAll(){
 }
 async function reloadDevices(){ const [biz, devs, items] = await Promise.all([fetchAll("businesses"), fetchAll("devices"), loadItems(), loadMeta()]); buildData(biz, devs, items); }
 async function switchPeriod(y){
-  y = +y; if (!y || y === YEAR) return; YEAR = y; lsSet("damga.donem", y);
+  y = +y; if (!y || y === YEAR) return; YEAR = y; ssSet("damga.donemS", activeYear() && y !== activeYear() ? String(y) : null);
   st.imp = null; st.imp2 = null; st.sel = []; st.routes = null; st.fieldPlan = null; st.dsel = new Set();
   $("#main").innerHTML = `<div class="card empty" style="max-width:640px;margin:40px auto">${y} dönemi yükleniyor…</div>`;
   try { await loadAll(); } catch(e){ toast("Dönem yüklenemedi: " + e.message); }
@@ -273,7 +274,7 @@ function render(){
       : `<div class="card empty" style="max-width:640px;margin:40px auto">${YEAR} döneminde henüz veri yok. Yöneticiniz dönem listesini yüklediğinde burada görünecek.</div>`;
     return;
   }
-  $("#main").innerHTML = (st.view === "ozet" ? reqBanner() : "") + periodBanner() + v() + viewHtf() + viewP80() + viewPurge() + viewScan();
+  $("#main").innerHTML = (st.view === "ozet" ? (st.isAdmin && st.role === "admin" ? periodBar() : "") + reqBanner() : "") + periodBanner() + v() + viewHtf() + viewP80() + viewPurge() + viewScan();
   sigRestore();
   if (st.view === "planla") hydratePlanner();
   if (st.view === "harita") hydrateMap();
@@ -298,7 +299,7 @@ function routeFromPath(){
 window.addEventListener("popstate", () => { if (!st.ready) return; st._pop = true; routeFromPath(); if (!viewFromPath()) st.view = st.isAdmin && st.role === "admin" ? "ozet" : "saha"; render(); st._pop = false; });
 
 /* ---- sağ üst: dönem ve grup seçimi ---- */
-function periodList(){ const s = new Set([NOW_Y, NOW_Y + 1, YEAR]); st.periods.forEach(p => s.add(p.y)); return [...s].sort((a, b) => a - b); }
+function periodList(){ const s = new Set([NOW_Y, NOW_Y + 1, YEAR]); const ay = typeof activeYear === "function" ? activeYear() : 0; if (ay) s.add(ay + 1); st.periods.forEach(p => s.add(p.y)); return [...s].sort((a, b) => a - b); }
 function periodPicker(){
   const n = y => st.periods.find(p => p.y === y)?.n;
   return `<label class="pickr" title="Çalışılan dönem (damga yılı)"><span>Dönem</span><select data-act="donem" aria-label="Dönem">${periodList().map(y => `<option value="${y}" ${y === YEAR ? "selected" : ""}>${y}${n(y) ? "" : " · boş"}</option>`).join("")}</select></label>`;
@@ -3462,11 +3463,23 @@ function pmLoad(force){ if (st.pmeta && !force) return Promise.resolve(); if (pm
     .catch(err => { st.pmeta = {}; st.pmErr = /period_meta|relation|exist/i.test(err.message) ? "Dönem kapatma altyapısı hazır değil: supabase/damga-donem-kapat.sql çalıştırılmalı." : err.message; }).finally(() => { pmP = null; });
   return pmP; }
 const pmOf = y => (st.pmeta || {})[y] || null;
+const activeYear = () => +(Object.values(st.pmeta || {}).find(m => m.aktif)?.donem || 0);
+// açılış dönemi: yönetici bu oturumda başka yıl seçtiyse o; değilse herkes için aktif dönem; tanımlı değilse içinde bulunulan yıl (kapalıysa bir sonraki)
+function startYear(){ const s = +ssGet("damga.donemS"); if (st.isAdmin && s >= 2020 && s <= 2100) return s; const a = activeYear(); if (a) return a; return pmClosed(NOW_Y) ? NOW_Y + 1 : NOW_Y; }
 const pmClosed = y => !!pmOf(y)?.kapali;
 const dTRs = s => s ? new Date(s).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 function periodBanner(){ if (!(st.isAdmin && st.role === "admin")) return ""; if (!st.pmeta){ pmLoad().then(render); return ""; }
+  const act = activeYear();
+  if (act && YEAR !== act && st.view !== "ozet") return `<div class="warnbox row" style="justify-content:space-between;margin-bottom:16px"><span><b>${YEAR}</b> dönemini görüntülüyorsunuz${pmClosed(YEAR) ? " (kapalı dönem)" : ""}. Herkes için aktif dönem <b>${act}</b>.</span><button class="btn sm" data-act="donemgo" data-y="${act}">${act} dönemine dön</button></div>`;
   if (!pmClosed(YEAR) || !["ozet","planla","musteriler"].includes(st.view)) return "";
   return `<div class="warnbox row" style="justify-content:space-between;margin-bottom:16px"><span><b>${YEAR} dönemi kapatıldı</b> (${esc(dTRs(pmOf(YEAR).kapanis_at))}). Bu dönemin listesi yalnızca görüntüleme içindir; yeni çalışmalar için sağ üstten ${YEAR + 1} dönemini seçin.</span><button class="btn sm" data-act="donemgo" data-y="${YEAR + 1}">${YEAR + 1} dönemine geç</button></div>`; }
+// Yönetici Özeti'nin üstündeki dönem seçimi (tek yer): seçilen yıla göre tüm sayfalar güncellenir
+function periodBar(){ if (!st.pmeta) return ""; const act = activeYear(), adm = st.isAdmin && st.role === "admin";
+  const ys = periodList(), n = y => st.periods.find(p => p.y === y)?.n || 0;
+  return `<div class="card pad row ybar" style="gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px"><span class="eyebrow" style="margin-right:4px">Çalışılan dönem</span>
+    <div class="seg" role="group" aria-label="Dönem seçimi">${ys.map(y => `<button class="segb" data-act="donemgo" data-y="${y}" aria-pressed="${y === YEAR}">${y}<small>${y === act ? " · aktif" : pmClosed(y) ? " · kapalı" : !n(y) ? " · boş" : ""}</small></button>`).join("")}</div>
+    <span class="muted" style="font-size:.84rem">${fmt(n(YEAR))} cihaz${act ? (YEAR === act ? " · herkes bu dönemle açılır" : ` · herkes için aktif dönem ${act}`) : " · aktif dönem tanımlı değil"}</span>
+    ${adm && YEAR !== act && !pmClosed(YEAR) ? `<button class="btn sm primary" data-act="pmactive" style="margin-left:auto">${YEAR} dönemini herkes için aktif yap</button>` : ""}</div>`; }
 // dönem kartına eklenen bölüm: bağlı tablo + kapatma
 function viewPeriodExtra(){
   if (!st.pmeta){ pmLoad().then(render); return `<div class="muted" style="font-size:.86rem">Dönem ayarları yükleniyor…</div>`; }
@@ -3552,6 +3565,9 @@ document.addEventListener("click", async e => {
       await reloadDevices(); render(); toast(`${ids.length} devreden kayıt ${YEAR} listesinden kaldırıldı`); }
     catch(err){ b.disabled = false; toast("Kaldırılamadı: " + err.message); } }
   if (a === "pmping") pmPing();
+  if (a === "pmactive"){ if (!confirm(`${YEAR} dönemi herkes için aktif dönem yapılsın mı?\nTüm kullanıcılar (saha ekibi dahil) bir sonraki girişte bu dönemle açılır.`)) return;
+    try { await q(sb.rpc("set_active_period", { p_donem: YEAR })); ssSet("damga.donemS", null); await pmLoad(true); render(); toast(`${YEAR} aktif dönem yapıldı`); }
+    catch(err){ toast("Yapılamadı: " + (/set_active_period/.test(err.message) ? "supabase/damga-aktif-donem.sql çalıştırılmalı" : err.message)); } }
   if (a === "pmimport"){ b.disabled = true; b.textContent = "Tablo çekiliyor…"; await pmImport(); }
   if (a === "pmclose"){ st.pclose = { devret: false }; render(); }
   if (a === "pcclose" || (a === "pcback" && e.target === b)){ st.pclose = null; render(); }
@@ -3746,13 +3762,14 @@ function renderShell(tabs, cur){
   $("#tabs").innerHTML = tabs.map(([v, lab]) => { const g = NAV_GRP[v] ?? ""; const head = g && g !== lastG ? `<div class="sgrp">${esc(g)}</div>` : ""; lastG = g;
     return `${head}<a class="sitem" href="${BASE_PATH}${SLUG[v]}/" data-act="view" data-v="${v}" aria-current="${cur === v ? "page" : "false"}" title="${esc(lab)}">${NAV_IC[v] || ""}<span class="sl"><b>${esc(lab)}</b><small>${esc(NAV_SUB[v] || "")}</small></span>${navBadge(v)}</a>`; }).join("");
   const nm = st.profile?.ad || st.profile?.email || "Hesap", role = st.isAdmin ? (st.role === "admin" ? "Yönetici" : "Saha önizleme") : "Saha ekibi", ini = (nm.trim()[0] || "A").toLocaleUpperCase("tr-TR");
-  $("#sidepick").innerHTML = `${periodPicker()}${st.isAdmin && st.role === "admin" ? groupPicker() : ""}`;
+  const act = typeof activeYear === "function" ? activeYear() : 0;
+  $("#sidepick").innerHTML = `<a class="pickr side-year" href="${BASE_PATH}ozet/" data-act="view" data-v="${st.isAdmin && st.role === "admin" ? "ozet" : st.view}" title="${st.isAdmin && st.role === "admin" ? "Dönemi Yönetici Özeti'nden değiştirin" : "Çalışılan dönem"}"><span>Dönem</span><b>${YEAR}${act && YEAR === act ? " · aktif" : pmClosed(YEAR) ? " · kapalı" : ""}</b></a>${st.isAdmin && st.role === "admin" ? groupPicker() : ""}`;
   $("#who").innerHTML = `${st.isAdmin ? `<button class="side-act" data-act="role" title="Görünümü değiştir">${NAV_IC.swap}<span>${st.role === "admin" ? "Saha görünümüne geç" : "Yönetici görünümüne geç"}</span></button>` : ""}
     <div class="side-me"><span class="av">${esc(ini)}</span><span class="sl"><b title="${esc(st.profile?.email || "")}">${esc(nm)}</b><small>${esc(role)}</small></span><button class="side-ic" data-act="logout" title="Çıkış" aria-label="Çıkış">${NAV_IC.out}</button></div>
     <button class="side-act side-fold" data-act="sidefold" title="Menüyü daralt / genişlet">${NAV_IC.fold}<span>Menüyü daralt</span></button>`;
   const curLab = (tabs.find(t => t[0] === cur) || [])[1] || (st.view === "cihaz" ? "Cihaz kartı" : "");
   $("#tbtitle").innerHTML = `<span class="tb-grp">${esc(NAV_GRP[cur] || "Antka Damga Takip")}</span><b>${esc(curLab)}</b>`;
-  $("#tbright").innerHTML = `<span class="pill tb-year" title="Çalışılan dönem">${YEAR}</span><span class="av" title="${esc(nm)} · ${esc(role)}">${esc(ini)}</span>`;
+  $("#tbright").innerHTML = `<span class="pill tb-year ${act && YEAR !== act ? "warn" : ""}" title="Çalışılan dönem${act && YEAR !== act ? ` · aktif dönem ${act}` : ""}">${YEAR}</span><span class="av" title="${esc(nm)} · ${esc(role)}">${esc(ini)}</span>`;
   document.body.classList.toggle("side-folded", !!lsGet("damga.sideFold", false));
 }
 const sideOpen = on => { document.body.classList.toggle("side-open", on); const h = document.querySelector(".hamb"); if (h) h.setAttribute("aria-expanded", on ? "true" : "false"); };
@@ -3779,6 +3796,7 @@ async function start(session){
     if (!prof || prof.aktif === false){ showScreen("login"); loginMsg("Hesabınız henüz etkin değil. Yöneticinizin hesabı panelden etkinleştirmesi gerekiyor."); await sb.auth.signOut(); return; }
     st.profile = prof; st.isAdmin = ["admin","bolge"].includes(prof.rol); st.role = st.isAdmin ? "admin" : "saha"; st.view = st.isAdmin ? "ozet" : "saha";
     if (prof.rol === "bolge" && prof.bolge_id) st.f.region = String(prof.bolge_id);
+    await pmLoad(); YEAR = startYear();
     await loadAll();
     if (st.f.region){ const r = st.regions.find(x => String(x.id) === st.f.region); if (r) st.f.ilce = (r.ilceler || []).slice(); }
     st.ready = true; routeFromPath(); applyHash(); showScreen("app"); render();

@@ -409,3 +409,6 @@ body.side-folded .side-me{justify-content:center;flex-direction:column}body.side
   .tb-title{display:none}.tb-logo{display:block;position:absolute;left:50%;transform:translateX(-50%)}.tb-logo .wm{width:96px}
 }
 @media (prefers-reduced-motion:reduce){.side{transition:none}}
+.side-year{text-decoration:none;padding:8px 12px}.side-year b{font-family:var(--f-mono,monospace)}
+.ybar .segb small{font-weight:500;opacity:.75}
+.tb-year.warn{background:var(--wait-soft,#FBF0D3);color:var(--wait,#B98000)}
